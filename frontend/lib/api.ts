@@ -1262,6 +1262,20 @@ export async function comparePapers(
   return response.json();
 }
 
+export interface MeasurementReview {
+  groups: {value: string; excerpt: string; conditions: Record<string, string>; source: EvidenceAnchor; condition_sources: EvidenceAnchor[]}[][];
+  supplemented: boolean[];
+  verdicts: {status: "comparable" | "conflict" | "insufficient"; reason: string; wording: string}[][];
+}
+
+export async function reviewMeasurements(metric: "bleu" | "parameters", ids: string[], question: string): Promise<MeasurementReview> {
+  const response = await assertResponse(await fetch(`${API_BASE_URL}/agent/compare/conditions`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({metric, document_ids: ids, question}),
+  }));
+  return response.json();
+}
+
 export async function createConversation(
   documentIds: string[],
   title?: string,

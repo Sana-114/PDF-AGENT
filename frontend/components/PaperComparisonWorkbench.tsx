@@ -10,6 +10,7 @@ import {
   EvidenceAnchor,
 } from "../lib/api";
 import { readableRequestError } from "../lib/requestError";
+import MeasurementReviewPanel from "./MeasurementReviewPanel";
 
 interface PaperComparisonWorkbenchProps {
   documents: DocumentRecord[];
@@ -152,6 +153,9 @@ export default function PaperComparisonWorkbench({
             </button>
           </div>
         </form>
+        <MeasurementReviewPanel key={JSON.stringify([selectedIds, question])} ids={selectedIds}
+          titles={selectedIds.map(id => readyDocuments.find(d => d.id === id)?.title || readyDocuments.find(d => d.id === id)?.original_filename || id)}
+          question={question} onOpenEvidence={onOpenEvidence} />
 
         {error && <div className="comparison-error">{error}</div>}
         {!result && !running && (

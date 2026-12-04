@@ -40,7 +40,9 @@ from app.services.conversations import (
     ConversationService,
     ConversationValidationError,
 )
+from app.services.metric_review import ReviewRequest, ReviewResult, review
 from app.services.paper_comparison import PaperComparisonService
+from app.services.retrieval import HybridRetriever
 
 router = APIRouter()
 
@@ -119,6 +121,19 @@ async def compare_documents(
         request.question,
         evidence_per_document=request.evidence_per_document,
     )
+
+
+@router.post("/compare/conditions", response_model=ReviewResult)
+def review_conditions(
+    request: ReviewRequest, db: Annotated[Session, Depends(get_db)]
+) -> ReviewResult:
+    docs = db.scalars(select(Document).where(
+        Document.id.in_(request.document_ids), Document.status == DocumentStatus.READY
+    )).all()
+    if len(docs) != 2:
+        raise HTTPException(status_code=409, detail="所选论文尚未全部解析完成。")
+    titles = {d.id: d.title or d.original_filename for d in docs}
+    return review(request, titles, HybridRetriever(db), db)
 
 
 @router.post(
