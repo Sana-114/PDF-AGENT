@@ -5,6 +5,8 @@ import json
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
 
 import fitz
 from fastapi import FastAPI
@@ -17,6 +19,8 @@ from app.core.config import settings
 from app.core.database import Base, get_db
 from app.models.chunk import DocumentChunk
 from app.models.document import Document
+from app.services.retrieval import HybridRetriever
+from app.services.vector_index import get_vector_index
 
 # Physical page 1, labels transcribed from the named primary PDFs before evaluation.
 GPT = "2005.14165v4"
@@ -38,7 +42,7 @@ CASES = [
 ]
 
 
-def evaluate(folder, full_text=False):
+def evaluate(folder, full_text=False, bge=False):
     cases = [(*case, 1, 1) for case in CASES]
     if full_text:
         # Additional annotations from body pages of two other PDFs.
@@ -50,6 +54,11 @@ def evaluate(folder, full_text=False):
         )
     with TemporaryDirectory() as tmp:
         engine = create_engine("sqlite:///" + (Path(tmp) / "test.db").as_posix())
+        index = None
+        if bge:
+            settings.vector_collection = f"metric_review_eval_{uuid4().hex}"
+            get_vector_index.cache_clear()
+            index = get_vector_index()
         try:
             Base.metadata.create_all(engine)
             with Session(engine) as db:
@@ -88,6 +97,10 @@ def evaluate(folder, full_text=False):
                                 )
                                 chunk_index += 1
                 db.commit()
+                if index is not None:
+                    for doc_id in sorted({x[i] for x in cases for i in (1, 3)}):
+                        if not index.index_document(db, doc_id):
+                            raise RuntimeError(f"Empty evaluation index for {doc_id}")
 
             def isolated_session():
                 with Session(engine) as db:
@@ -107,11 +120,26 @@ def evaluate(folder, full_text=False):
                     )
                     base = dict(question=question, document_ids=[a, b])
                     baseline = {}
-                    if not full_text:
+                    if not full_text and not bge:
                         old = client.post("/compare", json=base)
                         old.raise_for_status()
                         baseline = old.json()
-                    response = client.post("/compare/conditions", json={**base, "metric": metric})
+                    trace = []
+
+                    class TracedRetriever(HybridRetriever):
+                        def search(self, question, document_ids=None, top_k=6):
+                            evidence = super().search(question, document_ids, top_k)
+                            trace.append({
+                                "documents": document_ids,
+                                "hybrid_reranked": any(
+                                    e.recall_mode == "hybrid" and e.retrieval_mode == "reranked"
+                                    for e in evidence
+                                ),
+                            })
+                            return evidence
+
+                    with patch("app.api.routes.agent.HybridRetriever", TracedRetriever):
+                        response = client.post("/compare/conditions", json={**base, "metric": metric})
                     response.raise_for_status()
                     data = response.json()
                     indices = [
@@ -134,6 +162,7 @@ def evaluate(folder, full_text=False):
                         {
                             "question": question,
                             "documents": [a, b],
+                            "retrieval_trace": trace,
                             "expected_pages": [pa, pb],
                             "expected": expected,
                             "actual": finding and finding["status"],
@@ -146,6 +175,13 @@ def evaluate(folder, full_text=False):
             return rows
         finally:
             engine.dispose()
+            if index is not None:
+                try:
+                    if index.client.collection_exists(index.collection_name):
+                        index.client.delete_collection(index.collection_name)
+                finally:
+                    index.client.close()
+                    get_vector_index.cache_clear()
 
 
 if __name__ == "__main__":
@@ -162,16 +198,31 @@ if __name__ == "__main__":
         action="store_true",
         help="Search all pages for the annotated measurements using the conditions endpoint",
     )
+    parser.add_argument("--bge", action="store_true",
+                        help="Use the configured BGE endpoints and an isolated temporary Qdrant collection")
     args = parser.parse_args()
-    if args.full_text and args.generated_baseline:
+    if (args.full_text or args.bge) and args.generated_baseline:
         parser.error("Select one evaluation mode")
-    settings.vector_search_enabled = False
+    settings.vector_search_enabled = args.bge
     if not args.generated_baseline:
         settings.llm_provider = "extractive"
-    settings.reranker_provider = "disabled"
-    rows = evaluate(args.pdf_dir, full_text=args.full_text)
+    if args.bge:
+        if (
+            settings.embedding_model.lower() != "baai/bge-m3"
+            or settings.embedding_provider not in {"http", "openai-compatible"}
+            or settings.reranker_provider not in {"tei", "text-embeddings-inference"}
+            or settings.reranker_model.lower() != "baai/bge-reranker-v2-m3"
+        ):
+            parser.error("--bge requires BGE-M3 embeddings and the BGE reranker via TEI")
+    else:
+        settings.reranker_provider = "disabled"
+    rows = evaluate(args.pdf_dir, full_text=args.full_text, bge=args.bge)
     args.report.parent.mkdir(exist_ok=True, parents=True)
     args.report.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
     for r in rows:
         print(r["documents"], r["expected"], r["actual"])
-    raise SystemExit(any(r["expected"] != r["actual"] for r in rows))
+    failed_trace = args.bge and any(
+        not r["retrieval_trace"] or not all(t["hybrid_reranked"] for t in r["retrieval_trace"])
+        for r in rows
+    )
+    raise SystemExit(failed_trace or any(r["expected"] != r["actual"] for r in rows))

@@ -28,6 +28,8 @@ pwsh -File scripts/status.ps1
 
 辅助验收脚本可能保留原验收目录参数，需调整为本机路径。测试代码保留不意味着无需模型、语料和系统依赖即可复现全部历史结果。本次材料整理未重新运行所有模型验收；当前范围见完整材料包中的 PaperPilot-introduction.pdf。
 
+专项复测入口为 backend/scripts/evaluate_metric_review.py。指定官方 PDF 目录和输出 JSON 路径，--full-text 从全部页面检索。按 BGE 环境模板设置可从运行脚本的主机访问的模型及 Qdrant 地址，添加 --bge 可验证混合召回和重排，临时索引在结束后清理。
+
 ## 文档与来源
 
 - [系统架构](docs/architecture.md)

@@ -16,8 +16,8 @@ def main():
     styles = make_styles(regular, bold, mono)
     styles["body"].fontSize = 10
     styles["body"].leading = 16
-    source = ROOT / "docs/formal-submission-2026-11-10.md"
-    target = ROOT / "output/pdf/PaperPilot-formal-introduction-technical-2026-11-10.pdf"
+    source = ROOT / "docs/formal-submission-2026-12-04.md"
+    target = ROOT / "output/pdf/PaperPilot-formal-introduction-technical-2026-12-04.pdf"
     target.parent.mkdir(parents=True, exist_ok=True)
     story = []
     for index, section in enumerate(source.read_text(encoding="utf-8").split("\n## ")[1:]):

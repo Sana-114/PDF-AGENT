@@ -1582,11 +1582,34 @@ textarea:focus-visible {
 .document-scope-picker small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .writing-idea-form > .document-scope-picker { grid-column: 1 / -1; }
 .writing-idea-form > .writing-topic-field { grid-column: 1 / -1; }
-.metric-review { margin: 1rem 0; padding: .8rem 1rem; border: 1px solid #c6cbc7; border-radius: 6px; }
+.metric-review {
+  container-type: inline-size;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #c6cbc7;
+  border-radius: 6px;
+}
 .metric-review summary { cursor: pointer; font-weight: 600; }
-.metric-review[open] summary, .metric-review section { margin-bottom: .75rem; }
-.metric-review select { max-width: 100%; margin: .4rem; }
-.metric-review section { padding-top: .75rem; border-top: 1px solid #ccd0cd; }
-.metric-review section label { display: block; }
-.metric-review blockquote { margin: .4rem 0; overflow-wrap: anywhere; }
+.metric-review[open] summary { margin-bottom: .8rem; }
+.metric-review select, .metric-review button {
+  max-width: 100%;
+  padding: .4rem .55rem;
+  border: 1px solid #b4bcb4;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.metric-review select { margin: .3rem .35rem; }
+.metric-review button:enabled { cursor: pointer; }
+.metric-review .metric-records { display: grid; gap: .8rem; margin-top: .8rem; }
+@container (min-width: 46rem) {
+  .metric-review .metric-records { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.metric-review section { min-width: 0; padding: .8rem; border: 1px solid #d1d5ce; border-radius: 4px; }
+.metric-review section label { display: block; margin-top: .6rem; }
+.metric-review section select { display: block; width: 100%; margin: .25rem 0; }
+.metric-review blockquote { margin: .75rem 0; line-height: 1.55; overflow-wrap: anywhere; }
 .metric-review p { overflow-wrap: anywhere; }
+.metric-review article { margin-top: .8rem; padding: .8rem; background: #f2f3ed; border-left: 3px solid #647867; }
+.metric-review article p { margin: .4rem 0; }

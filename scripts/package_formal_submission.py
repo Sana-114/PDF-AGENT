@@ -13,10 +13,10 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import package_pre_submission as policy
 
 ROOT = Path(__file__).resolve().parents[1]
-DATE = "2026-11-10"
-PACKAGE_DATE = "2026-11-11"
+DATE = "2026-12-04"
+PACKAGE_DATE = "2026-12-04"
 PDF = f"PaperPilot-formal-introduction-technical-{DATE}.pdf"
-VIDEO = f"paperpilot-subtitled-complete-neural-v2-{DATE}"
+VIDEO = f"paperpilot-subtitled-metric-review-{DATE}"
 
 
 def minimal_source(files, snapshot):
@@ -31,7 +31,7 @@ def minimal_source(files, snapshot):
         elif p.parts[0] == "scripts":
             keep = p.name in operational
         elif p.parts[:2] == ("backend", "scripts"):
-            keep = p.name in {"__init__.py", "check_bge_services.py", "reindex_vectors.py"}
+            keep = p.name in {"__init__.py", "check_bge_services.py", "reindex_vectors.py", "evaluate_metric_review.py"}
         elif p.parts[:2] == ("frontend", "e2e"):
             keep = p.name not in policy.RECORDING_E2E | {"recordFinalSupplements.mjs", "bilingualReadiness.mjs", "generationReadiness.mjs"}
         else:
@@ -150,13 +150,13 @@ def main():
     write("PaperPilot-demo.mp4", (ROOT / "output/video" / f"{VIDEO}.mp4").read_bytes())
     guide = (
         "PaperPilot 正式提交材料（精简版）\n\n"
-        "1. PaperPilot-introduction.pdf：作品介绍与技术文档，8 页；直接上传作品介绍栏。\n"
+        "1. PaperPilot-introduction.pdf：作品介绍与技术文档，9 页；直接上传作品介绍栏。\n"
         "2. PaperPilot-source.zip：源码、环境模板、启动部署配置及测试；解压后按 README.md 运行。\n"
-        "3. PaperPilot-demo.mp4：约 6 分 24 秒、1080p、普通话配音、内嵌中文字幕。\n\n"
+        "3. PaperPilot-demo.mp4：约 6 分 50 秒、1080p、普通话配音、内嵌中文字幕。\n\n"
         "完整作品链接：将本材料 ZIP 上传网盘，填写长期有效链接及提取码。\n"
         "演示视频地址：将 MP4 上传 B站等公开视频平台，填写播放页链接，不填网盘链接。\n"
         "公网演示尚未部署，按原赛题仍需上线验收；团队及个人署名暂按项目方要求省略。\n"
-        "本次仅精简提交包装，不改变业务代码或新增模型验收结论。\n\n"
+        "新版在 PDF 第 6 节和视频 02:17 处展示跨论文参数口径核对。\n\n"
         f"源码基准提交：{commit}\n"
         "Git 历史：https://github.com/Sana-114/PDF-AGENT\n"
         "源码 README 使用提交版说明，除此之外所选源码直接来自上述提交。\n"

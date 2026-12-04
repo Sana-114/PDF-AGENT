@@ -32,3 +32,9 @@ python backend/scripts/evaluate_metric_review.py 科研小助手/pdf tmp/metric-
 省略 --full-text 可运行首页九题及抽取式基线。另加 --generated-baseline 将在首页对照中使用已配置的生成模型，产生 API 用量，报告中的 baseline_provider 可用于检查实际提供方。全页运行仅测试条件核对端点。
 
 本轮比较模块后端回归 31 项、前端测试 50 项及类型检查通过。Edge 在挂载真实比较组件的测试页上验证了两篇公开论文的数值选择、冲突提示、正确文献与页码的打开回调及换文献后的状态清理。复制交互使用测试剪贴板。
+
+## 标准模式复测
+
+本地 TEI 提供 BGE-M3 与 bge-reranker-v2-m3，使用独立临时 Qdrant 集合。首页六篇九组共 29 次检索，全文八篇十一组共 39 次检索。两轮的每次检索均返回同时标记 hybrid 召回和 reranked 的候选，两侧指定页数值及判断全部匹配。参数量仍可从同文档的精确数值补查中入选。两轮样本重叠，不合并分母。此次专项没有调用生成模型。
+
+在上面的命令末尾添加 --bge，按 .env.bge.example 配置两种模型及维度，并把 QDRANT_URL、EMBEDDING_BASE_URL、RERANKER_BASE_URL 指向从脚本所在主机可访问的服务。省略 --full-text 可复核首页组。输出报告含每次真实检索的模式检查；发生降级时程序返回非零状态。

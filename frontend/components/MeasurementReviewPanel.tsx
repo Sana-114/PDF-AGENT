@@ -37,7 +37,7 @@ export default function MeasurementReviewPanel({ids, titles, question, onOpenEvi
     </button>
     {ids.length !== 2 && <p>请选择两篇论文。</p>}
     {error && <p role="alert">{error}</p>}
-    {data && data.groups.map((group, i) => {
+    {data && <div className="metric-records">{data.groups.map((group, i) => {
       const row = group[choices[i]];
       return <section key={ids[i]}><strong>{titles[i]}</strong>
         {group.length ? <label>原文记录 <select value={choices[i]} onChange={event => {
@@ -51,7 +51,7 @@ export default function MeasurementReviewPanel({ids, titles, question, onOpenEvi
           <button type="button" onClick={() => onOpenEvidence(row.source)}>查看原文 · p.{row.source.page_number}</button>
           {row.condition_sources.map((s, n) => <button type="button" key={n} onClick={() => onOpenEvidence(s)}>评分条件 · p.{s.page_number}</button>)}</>}
       </section>;
-    })}
+    })}</div>}
     {finding && <article aria-live="polite"><strong>{{comparable:"可按该指标比较",conflict:"条件冲突",insufficient:"信息不足"}[finding.status]}</strong>
       <p>{finding.reason}</p><p>{finding.wording}</p>
       <button type="button" onClick={async () => {
