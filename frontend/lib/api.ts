@@ -622,6 +622,13 @@ export interface EvidenceAnchor {
   score: number;
 }
 
+export interface AgentTraceStep {
+  skill: string;
+  status: string;
+  summary: string;
+  duration_ms: number;
+}
+
 export interface AgentAskResponse {
   answer: string;
   claims: Array<{ text: string; evidence_ids: string[] }>;
@@ -629,7 +636,7 @@ export interface AgentAskResponse {
   insufficient_evidence: boolean;
   provider: string;
   model: string | null;
-  trace: Array<{ skill: string; status: string; summary: string; duration_ms: number }>;
+  trace: AgentTraceStep[];
 }
 
 export type ComparisonRelation =
@@ -704,7 +711,7 @@ export interface CrossPaperComparisonResponse {
   insufficient_evidence: boolean;
   provider: string;
   model: string | null;
-  trace: Array<{ skill: string; status: string; summary: string; duration_ms: number }>;
+  trace: AgentTraceStep[];
   warnings: string[];
 }
 
@@ -716,7 +723,7 @@ export interface ConversationMessage {
   content: string;
   claims: Array<{ text: string; evidence_ids: string[] }>;
   evidence: EvidenceAnchor[];
-  trace: Array<{ skill: string; status: string; summary: string; duration_ms: number }>;
+  trace: AgentTraceStep[];
   insufficient_evidence: boolean;
   provider: string | null;
   model: string | null;

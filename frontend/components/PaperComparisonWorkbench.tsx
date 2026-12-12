@@ -9,6 +9,7 @@ import {
   DocumentRecord,
   EvidenceAnchor,
 } from "../lib/api";
+import EvidenceTrace from "./EvidenceTrace";
 import { readableRequestError } from "../lib/requestError";
 import MeasurementReviewPanel from "./MeasurementReviewPanel";
 
@@ -209,10 +210,7 @@ export default function PaperComparisonWorkbench({
                 </article>
               ))}
             </div>
-            <details className="comparison-trace">
-              <summary>查看核对过程</summary>
-              {result.trace.map(step => <p key={step.skill}>{step.summary}</p>)}
-            </details>
+            <EvidenceTrace result={result} onOpenEvidence={onOpenEvidence} />
           </section>
         )}
         {result && !running && !automatic && (
@@ -366,16 +364,7 @@ export default function PaperComparisonWorkbench({
               ))}
             </div>
 
-            <details className="comparison-trace">
-              <summary>查看逐篇检索轨迹</summary>
-              {result.trace.map((step, index) => (
-                <div key={`${step.skill}-${index}`}>
-                  <code>{step.skill}</code>
-                  <span>{step.summary}</span>
-                  <small>{step.duration_ms} ms</small>
-                </div>
-              ))}
-            </details>
+            <EvidenceTrace result={result} onOpenEvidence={onOpenEvidence} />
           </div>
         )}
       </section>

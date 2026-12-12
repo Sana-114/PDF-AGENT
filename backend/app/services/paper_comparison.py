@@ -33,6 +33,7 @@ from app.schemas.comparison import (
     CrossPaperComparisonRead,
 )
 from app.services.claim_semantics import claim_semantic_conflicts
+from app.services.evidence_trace import retrieval_summary
 from app.services.grounded_text import normalise_fact as _normalise_fact
 from app.services.grounded_text import unsupported_numeric_facts as _unsupported_numeric_facts
 from app.services.retrieval import HybridRetriever
@@ -130,10 +131,11 @@ class PaperComparisonService:
                     top_k=max(4, evidence_per_document * 2),
                 ))
                 recall_modes.add(getattr(self.retriever, "last_recall_mode", None))
+            searches = [candidates, *facet_candidates]
+            returned = [item for group in searches for item in group]
             raw_strong = [
                 item
-                for group in [candidates, *facet_candidates]
-                for item in group
+                for item in returned
                 if item.score >= settings.rag_min_score
             ]
             strong = _unique_evidence(raw_strong) if facets else raw_strong
@@ -171,7 +173,9 @@ class PaperComparisonService:
                     status=("degraded" if recall_degraded else "ok")
                     if document_evidence else "insufficient",
                     summary=(
-                        f"《{title}》从 {len(strong)} 条强候选中保留 "
+                        f"《{title}》{len(searches)} 次检索。"
+                        + retrieval_summary(returned)
+                        + f"从 {len(strong)} 条强候选中保留 "
                         f"{len(document_evidence)} 条跨页/类型去重证据。"
                     ),
                     duration_ms=_elapsed_ms(started),
@@ -456,20 +460,23 @@ class PaperComparisonService:
                 )
             )
 
-        trace.append(
-            AgentTraceStep(
-                skill="llm.compare_documents",
-                status=generation_status,
-                summary=f"使用 {provider.name} 生成跨论文证据对比并校验引用来源。",
-                duration_ms=_elapsed_ms(generation_started),
-            )
-        )
         counts = Counter(item.relation for item in claims)
         cross_document_claim_count = sum(len(item.document_ids) >= 2 for item in claims)
         cited_ids = {item for claim in claims for item in claim.evidence_ids}
         referenced_document_ids = {
             document_id for claim in claims for document_id in claim.document_ids
         }
+        trace.append(
+            AgentTraceStep(
+                skill="llm.compare_documents",
+                status=generation_status,
+                summary=(
+                    f"使用 {provider.name} 对比原文。最终保留 {len(claims)} 条陈述，"
+                    f"涉及 {len(referenced_document_ids)} 篇论文。"
+                ),
+                duration_ms=_elapsed_ms(generation_started),
+            )
+        )
         incomplete_sources = any(
             paper.coverage == "supported" and paper.document_id not in referenced_document_ids
             for paper in papers

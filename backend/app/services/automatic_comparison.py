@@ -242,7 +242,6 @@ def automatic_comparison(
     metric = comparison_metric(question)
     if not metric:
         return None
-    started = perf_counter()
     docs = (
         documents
         if documents is not None
@@ -256,7 +255,9 @@ def automatic_comparison(
     if len(titles) != 2:
         return None
     request = ReviewRequest(document_ids=tuple(document_ids), metric=metric, question=question)
-    result = review(request, titles, HybridRetriever(db), db)
+    trace: list[AgentTraceStep] = []
+    result = review(request, titles, HybridRetriever(db), db, trace=trace)
+    started = perf_counter()
     records, pairs, notice = select_records(result, metric, question)
     papers, evidence = collect_sources(document_ids, records, titles, result)
     label = "参数量" if metric == "parameters" else "BLEU"
@@ -276,13 +277,19 @@ def automatic_comparison(
                 document_ids=document_ids,
             )
         )
-    trace = AgentTraceStep(
-        skill="review_measurements",
-        status="insufficient" if insufficient else "ok",
-        summary=f"逐篇核对{label}，"
-        f"两篇分别找到 {len(result.groups[0])} 和 {len(result.groups[1])} 条记录，"
-        f"补查 {sum(result.supplemented)} 篇，保留 {len(evidence)} 条原文证据。",
-        duration_ms=round((perf_counter() - started) * 1000),
+    reasons = list(dict.fromkeys(result.verdicts[i][j].reason for i, j in pairs))
+    status = "insufficient" if insufficient else "ok"
+    if claims and claims[0].relation == "conflict":
+        status = "conflict"
+    trace.append(
+        AgentTraceStep(
+            skill="review_measurements",
+            status=status,
+            summary=f"核对{label}。"
+            + (notice or "。".join(reasons) + "。")
+            + f"保留 {len(evidence)} 条原文证据。",
+            duration_ms=round((perf_counter() - started) * 1000),
+        )
     )
     stats = {claims[0].relation + "_count": 1} if claims else {}
     return CrossPaperComparisonRead(
@@ -293,7 +300,7 @@ def automatic_comparison(
         claims=claims,
         evidence=evidence,
         insufficient_evidence=insufficient,
-        trace=[trace],
+        trace=trace,
         matrix=build_comparison_matrix(claims, papers, {a.evidence_id: a for a in evidence}),
         stats=ComparisonStatsRead(
             supported_document_count=sum(bool(p.evidence_ids) for p in papers), **stats

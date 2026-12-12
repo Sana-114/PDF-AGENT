@@ -14,6 +14,7 @@ import {
   listConversations,
   streamConversationMessage,
 } from "../lib/api";
+import EvidenceTrace from "./EvidenceTrace";
 import { readableRequestError } from "../lib/requestError";
 
 interface ChatWorkbenchProps {
@@ -396,18 +397,7 @@ function ChatMessage({
                 </div>
               </details>
             )}
-            {message.trace.length > 0 && (
-              <details className="chat-trace">
-                <summary>执行轨迹</summary>
-                {message.trace.map((step, index) => (
-                  <div key={`${step.skill}-${index}`}>
-                    <code>{step.skill}</code>
-                    <span>{step.summary}</span>
-                    <small>{step.duration_ms} ms</small>
-                  </div>
-                ))}
-              </details>
-            )}
+            <EvidenceTrace result={message} onOpenEvidence={onOpenEvidence} />
           </>
         )}
       </div>

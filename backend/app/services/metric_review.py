@@ -3,6 +3,7 @@
 import json
 import re
 from decimal import Decimal
+from time import perf_counter
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -10,7 +11,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.chunk import DocumentChunk
-from app.schemas.agent import EvidenceAnchor
+from app.schemas.agent import AgentTraceStep, EvidenceAnchor
+from app.services.evidence_trace import retrieval_summary
 from app.services.paper_comparison import ComparisonRetriever
 from app.services.text_features import infer_source_type
 
@@ -384,7 +386,8 @@ def parameter_chunks(db, doc, targets):
             break
 
 
-def _paper_records(request, title, doc, retriever, query, followup, db):
+def _paper_records(request, title, doc, retriever, query, followup, db, trace):
+    started = perf_counter()
     unique_rows = {}
     anchors = []
 
@@ -424,7 +427,19 @@ def _paper_records(request, title, doc, retriever, query, followup, db):
         requested = bool(targets and (row.value[:-1], row.value[-1]) in targets)
         return (not requested, -len(row.conditions))
 
-    return sorted(unique_rows.values(), key=priority)[:16], incomplete
+    records = sorted(unique_rows.values(), key=priority)[:16]
+    if trace is not None:
+        search = "初检和补充检索" if incomplete else "初检"
+        trace.append(
+            AgentTraceStep(
+                skill="search_evidence",
+                status="ok" if records else "insufficient",
+                summary=f"《{title}》{search}。" + retrieval_summary(anchors)
+                + f"去重后保留 {len(records)} 条数值记录。",
+                duration_ms=round((perf_counter() - started) * 1000),
+            )
+        )
+    return records, incomplete
 
 
 def review(
@@ -432,6 +447,8 @@ def review(
     titles: dict[str, str],
     retriever: ComparisonRetriever,
     db: Session | None = None,
+    *,
+    trace: list[AgentTraceStep] | None = None,
 ):
     groups, supplemented = [], []
     query, followup = {
@@ -446,7 +463,7 @@ def review(
     }[request.metric]
     for doc in request.document_ids:
         records, searched = _paper_records(
-            request, titles[doc], doc, retriever, query, followup, db
+            request, titles[doc], doc, retriever, query, followup, db, trace
         )
         groups.append(records)
         supplemented.append(searched)

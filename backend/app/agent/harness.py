@@ -23,6 +23,7 @@ from app.services.answer_completeness import (
 )
 from app.services.automatic_comparison import automatic_comparison
 from app.services.baseline_evidence import baseline_citations, matches_baseline_reference
+from app.services.evidence_trace import retrieval_summary
 from app.services.grounded_text import (
     audit_grounded_claims,
     checked_claims,
@@ -151,19 +152,17 @@ class ResearchAgent:
                     )
                 )
             evidence = scoped
+        strong_evidence = [item for item in evidence if item.score >= settings.rag_min_score]
         trace.append(
             AgentTraceStep(
                 skill="search_evidence",
-                status="ok",
-                summary=(
-                    f"检索到 {len(evidence)} 条候选证据；"
-                    f"模式：{evidence[0].retrieval_mode if evidence else 'none'}。"
-                ),
+                status="ok" if strong_evidence else "insufficient",
+                summary=retrieval_summary(evidence)
+                + f"共 {len(evidence)} 条候选，{len(strong_evidence)} 条达到回答阈值。",
                 duration_ms=_elapsed_ms(started),
             )
         )
 
-        strong_evidence = [item for item in evidence if item.score >= settings.rag_min_score]
         if EXPLANATION_QUERY.search(current_question(request.question)):
             # Keep every original ID, score, quote and anchor. Put available causal
             # body prose before abstracts so it is not lost in a long evidence pool.
@@ -204,17 +203,32 @@ class ResearchAgent:
             generated = await self.provider.generate_grounded_answer(
                 contract_prompt(request.question, strong_evidence), strong_evidence
             )
-        except (LLMConfigurationError, LLMResponseError) as exc:
+        except (LLMConfigurationError, LLMResponseError):
             fallback = ExtractiveProvider()
             used_provider = fallback
             generated = await fallback.generate_grounded_answer(request.question, strong_evidence)
             generation_status = "fallback"
-            generation_summary = f"模型调用不可用，已切换抽取式回答：{exc}"
+            generation_summary = "模型调用不可用，已切换为原文摘录。"
 
         table_claims = table_bleu_claims(current_question(request.question), strong_evidence)
         claims, grounding_audit = audit_grounded_claims(
             [*generated.claims, *table_claims], strong_evidence,
             question=current_question(request.question),
+        )
+        generation_summary += (
+            f" 引用与内容初检保留 {grounding_audit.accepted_claim_count} / "
+            f"{grounding_audit.input_claim_count} 条陈述。"
+        )
+        rejected = len(grounding_audit.rejections)
+        if rejected:
+            generation_summary += f" 已移除 {rejected} 条引用、数值或可检测语义冲突未通过的声明。"
+        trace.append(
+            AgentTraceStep(
+                skill="llm.generate_grounded_answer",
+                status=generation_status,
+                summary=generation_summary,
+                duration_ms=_elapsed_ms(generation_started),
+            )
         )
         causal_started = perf_counter()
         before_causal = len(claims)
@@ -233,17 +247,6 @@ class ResearchAgent:
                          "未改写、补引或自动重答；校审仍可能出错。"),
                 duration_ms=_elapsed_ms(causal_started),
             ))
-        rejected = len(grounding_audit.rejections)
-        if rejected:
-            generation_summary += f" 已移除 {rejected} 条引用、数值或可检测语义冲突未通过的声明。"
-        trace.append(
-            AgentTraceStep(
-                skill="llm.generate_grounded_answer",
-                status=generation_status,
-                summary=generation_summary,
-                duration_ms=_elapsed_ms(generation_started),
-            )
-        )
         if generated.comparison_review_status:
             reviewed = generated.comparison_review_status
             trace.append(AgentTraceStep(

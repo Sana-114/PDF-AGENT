@@ -83,6 +83,29 @@ async def test_agent_never_leaks_unchecked_body_and_reports_real_provider(fail):
     assert result.provider == ("extractive" if fail else "cloud")
     assert result.model == (None if fail else "test")
     assert result.trace[-1].status == ("fallback" if fail else "ok")
+    assert "初检保留 1 / 1" in result.trace[-1].summary
+
+
+@pytest.mark.asyncio
+async def test_search_trace_counts_only_observed_reranks_and_stops_on_weak_evidence(monkeypatch):
+    monkeypatch.setattr("app.agent.harness.settings.rag_min_score", 0.5)
+
+    class Registry:
+        async def execute(self, *args):
+            return [
+                anchor().model_copy(
+                    update={"retrieval_mode": "reranked", "recall_mode": "hybrid", "score": 0.2}
+                ),
+                anchor("E2").model_copy(update={"retrieval_mode": "local_context", "score": 0}),
+                anchor("E3").model_copy(update={"score": 0.1}),
+            ]
+
+    result = await ResearchAgent(None, registry=Registry()).ask(AskRequest(question="How many GPUs?"))
+    (step,) = result.trace
+    assert step.status == "insufficient"
+    assert "混合检索 1 条" in step.summary and "本地原文补查 1 条" in step.summary
+    assert "词法检索 1 条" in step.summary and "其中 1 条经过重排" in step.summary
+    assert "0 条达到回答阈值" in step.summary
 
 
 class EchoTranslator:

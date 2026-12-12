@@ -76,6 +76,14 @@ def test_explicit_pair_rejects_cross_scope_and_keeps_both_anchors(client, route)
     response.raise_for_status()
     data = response.json()
     assert data["provider"] == "metric_review"
+    first, second, conditions = data["trace"]
+    assert [first["skill"], second["skill"]] == [
+        "search_evidence", "search_evidence"
+    ]
+    assert "《b》" in first["summary"] and "《a》" in second["summary"]
+    assert "词法检索" in first["summary"] and "重排" not in first["summary"]
+    assert conditions["status"] == "conflict"
+    assert "参数口径不同" in conditions["summary"]
     assert "不能直接排名" in data["answer"]
     assert "激活参数 37B" in data["answer"]
     assert "数值较高" not in data["answer"]
@@ -97,6 +105,8 @@ def test_followup_uses_current_question_and_preserves_sources(client):
     assert "翻译方向不同" in messages[3]["content"]
     assert "总参数" not in messages[3]["content"]
     assert len(messages[3]["evidence"]) == 2
+    assert "翻译方向不同" in messages[3]["trace"][-1]["summary"]
+    assert "参数口径" not in messages[3]["trace"][-1]["summary"]
 
 
 @pytest.mark.parametrize(
@@ -110,6 +120,7 @@ def test_followup_uses_current_question_and_preserves_sources(client):
 def test_no_ranking_when_requested_values_or_protocol_are_unclear(client, docs, question):
     result = client.post("/compare", json={"document_ids": docs, "question": question}).json()
     assert result["insufficient_evidence"]
+    assert result["trace"][-1]["status"] == "insufficient"
     assert "数值较高" not in result["answer"]
     assert "数值相同" not in result["answer"]
 
