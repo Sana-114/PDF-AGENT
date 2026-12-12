@@ -52,12 +52,56 @@ class ReviewResult(BaseModel):
 
 
 NUMBER = r"(?<![\w.,≲<>≈~−-])\d+(?:\.\d+)?"
+UNITS = r"trillion|billion|million|[TMB]|万亿|亿|百万"
+FACTORS = {"T": 10**12, "B": 10**9, "M": 10**6, "万亿": 10**12, "亿": 10**8, "百万": 10**6}
+QUANTITY = rf"(?<![a-zA-Z0-9_.])(?<![0-9],)(\d{{1,12}}(?:\.\d{{1,9}})?)\s*({UNITS})(?![a-zA-Z0-9_])"
 PARAM = re.compile(
-    rf"({NUMBER})\s*(billion|million|[BM])[-\s]+(?:(total|trainable|active|activated)\s+)?parameters?\b"
-    rf"|({NUMBER})\s*(billion|million|[BM])\s+(activated|active) "
-    r"(?:for|per) (?:each |every )?token",
+    rf"({NUMBER})\s*({UNITS})(?:[-\s]+(?:(total|trainable|active|activated)\s+)?parameters?\b"
+    r"|\s+(activated|active) (?:for|per) (?:each |every )?token\b)",
     re.I,
 )
+CHINESE_PARAM = re.compile(QUANTITY + r"\s*个?\s*(总|可训练|激活|单专家)?参数", re.I)
+SCOPES = {
+    "total": "总参数",
+    "trainable": "可训练参数",
+    "active": "激活参数",
+    "activated": "激活参数",
+    "per expert": "单专家参数",
+    "总": "总参数",
+    "可训练": "可训练参数",
+    "激活": "激活参数",
+    "单专家": "单专家参数",
+}
+
+
+def normalized_quantity(number, unit):
+    unit = unit if unit in FACTORS else unit[0].upper()
+    count = Decimal(number) * FACTORS[unit]
+    for scale in ("T", "B", "M"):
+        if count >= FACTORS[scale] or scale == "M":
+            return format((count / FACTORS[scale]).normalize(), "f"), scale
+
+
+def parameter_value(number, unit):
+    return "".join(normalized_quantity(number, unit))
+
+
+def parameter_scope(prefix, suffix, kind):
+    if re.match(r"\s+(?:per|for each|in each|for every)\s+expert\b", suffix, re.I):
+        return "单专家参数"
+    if re.search(r"(?:每个专家|单个专家)(?:有|包含|拥有)?\s*$", prefix):
+        return "单专家参数"
+    if kind:
+        return SCOPES[kind.lower()]
+    if re.match(
+        r"\s+(?:per|in|for|excluding|without|active|activated|trained|frozen)\b", suffix, re.I
+    ):
+        return None
+    if re.search(r"\bmodel with\s*$|总参数(?:量)?(?:为|是)?\s*$", prefix, re.I):
+        return "总参数"
+    return None
+
+
 SCORE = re.compile(rf"({NUMBER})\s+BLEU\b|\bBLEU score (?:of|is|was)\s+({NUMBER})", re.I)
 LANG = {"en": "EN", "english": "EN", "de": "DE", "german": "DE", "fr": "FR", "french": "FR"}
 LANGUAGE = "|".join(LANG)
@@ -98,35 +142,25 @@ def measurements(anchor, metric):
     if anchor.source_type == "table":
         if metric == "bleu":
             yield from table_scores(anchor.quote)
+        else:
+            yield from table_parameters(anchor.quote)
         return
     text = re.sub(r"\s+", " ", anchor.quote).strip()
     for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])|[;；。]", text):
         if metric == "parameters":
-            for m in PARAM.finditer(sentence):
-                prefix = sentence[: m.start()]
-                if NON_RESULT.search(prefix) or re.search(
-                    r"\d+\s*(?:[BM]|billion|million)?\s*(?:to|[-–])\s*$", prefix, re.I
-                ):
-                    continue
-                n, unit, kind = m.groups()[:3] if m[1] else m.groups()[3:]
-                scope = {
-                    "total": "总参数",
-                    "trainable": "可训练参数",
-                    "active": "激活参数",
-                    "activated": "激活参数",
-                }.get((kind or "").lower())
-                if (
-                    not scope
-                    and re.search(r"\bmodel with\s*$", prefix, re.I)
-                    and not re.match(
-                        r"\s+(?:per|in each|in the|excluding|without|"
-                        r"active|activated|trained|frozen)\b",
-                        sentence[m.end() :],
+            for pattern in (PARAM, CHINESE_PARAM):
+                for match in pattern.finditer(sentence):
+                    prefix = sentence[: match.start()]
+                    if NON_RESULT.search(prefix) or re.search(
+                        rf"\d+\s*(?:{UNITS})?\s*(?:to|[-–])\s*$|(?:约|超过|少于|至多|至少)\s*$",
+                        prefix,
                         re.I,
-                    )
-                ):
-                    scope = "总参数"
-                yield n + unit[0].upper(), sentence, {"参数口径": scope} if scope else {}
+                    ):
+                        continue
+                    kind = next((k for k in match.groups()[2:] if k), None)
+                    scope = parameter_scope(prefix, sentence[match.end() :], kind)
+                    value = parameter_value(match[1], match[2])
+                    yield value, sentence, {"参数口径": scope} if scope else {}
         else:
             # Improvements in the same sentence are not additional absolute scores.
             part = re.split(r",\s*(?:improving|outperforming|surpassing)\b", sentence, flags=re.I)[
@@ -155,12 +189,47 @@ def measurements(anchor, metric):
                 yield value, part, bleu_conditions(part)
 
 
-def table_scores(text):
-    rows = [
+def table_rows(text):
+    return [
         [c.strip() for c in line.strip().strip("|").split("|")]
         for line in text.splitlines()
         if line.lstrip().startswith("|")
     ]
+
+
+def table_parameters(text):
+    # Accept only a named parameter column and its own cell or header unit.
+    rows = table_rows(text)
+    if not rows:
+        return
+    for col, header in enumerate(rows[0]):
+        field = re.fullmatch(
+            rf"(?:(total|active|activated|trainable|per expert)\s+)?(?:params?\.?|parameters?)"
+            rf"(?:\s*\(({UNITS})\))?",
+            header,
+            re.I,
+        )
+        if not field:
+            continue
+        for row in rows[1:]:
+            if col >= len(row) or not row[0]:
+                continue
+            cell = re.fullmatch(rf"(\d+(?:\.\d+)?)\s*({UNITS})?", row[col], re.I)
+            if not cell or not (cell[2] or field[2]):
+                continue
+            if (
+                cell[2]
+                and field[2]
+                and parameter_value("1", cell[2]) != parameter_value("1", field[2])
+            ):
+                continue
+            value = parameter_value(cell[1], cell[2] or field[2])
+            scope = SCOPES.get((field[1] or "").lower())
+            yield value, f"{row[0]} · {header} · {row[col]}", {"参数口径": scope} if scope else {}
+
+
+def table_scores(text):
+    rows = table_rows(text)
     metric_rows = [i for i, row in enumerate(rows) if "BLEU" in [c.upper() for c in row]]
     if len(metric_rows) != 1:
         return
@@ -212,7 +281,7 @@ def judge(metric, left, right):
     def magnitude(row):
         if metric == "bleu":
             return Decimal(row.value)
-        return Decimal(row.value[:-1]) * {"M": 10**6, "B": 10**9}[row.value[-1]]
+        return Decimal(row.value[:-1]) * FACTORS[row.value[-1]]
 
     a, b = magnitude(left), magnitude(right)
     relation = "前者数值较高" if a > b else "后者数值较高" if b > a else "两者数值相同"
@@ -257,21 +326,27 @@ def add_table_settings(row, anchors):
 
 
 def parameter_targets(question):
-    # Treat "175B" and "175 billion" as the same reported quantity.
-    matches = re.findall(
-        r"(?<![\w.])(\d{1,9}(?:\.\d{1,6})?)\s*(billion|million|[BM])(?![A-Za-z])", question, re.I
-    )
-    return list(dict.fromkeys((str(Decimal(n).normalize()), u[0].upper()) for n, u in matches))[:4]
+    matches = re.findall(QUANTITY, question, re.I)
+    return list(dict.fromkeys(normalized_quantity(n, unit) for n, unit in matches))[:4]
 
 
 def parameter_chunks(db, doc, targets):
-    # SQL narrows the search. The measurement parser still verifies the number AND unit in context.
-    digits = [format(Decimal(n), "f") for n, _ in targets]
+    # Prefilter equivalent spellings, then verify the exact scaled value in context.
+    digits = {
+        format((Decimal(n) * FACTORS[unit] / factor).normalize(), "f")
+        for n, unit in targets
+        for factor in set(FACTORS.values())
+    }
+    # The abstract often states the primary model size even when the user
+    # asks a qualitative question and supplies no number.
+    match = (
+        or_(*(DocumentChunk.text.contains(n) for n in digits))
+        if targets
+        else DocumentChunk.page_number == 1
+    )
     stmt = (
         select(DocumentChunk)
-        .where(
-            DocumentChunk.document_id == doc, or_(*(DocumentChunk.text.contains(n) for n in digits))
-        )
+        .where(DocumentChunk.document_id == doc, match)
         .order_by(DocumentChunk.chunk_index)
     )
     counts = dict.fromkeys(targets, 0)
@@ -290,10 +365,11 @@ def parameter_chunks(db, doc, targets):
             retrieval_mode="local_context",
             score=0,
         )
-        found = {
-            (str(Decimal(value[:-1]).normalize()), value[-1])
-            for value, _, _ in measurements(anchor, "parameters")
-        }
+        found = {(value[:-1], value[-1]) for value, _, _ in measurements(anchor, "parameters")}
+        if not targets:
+            if found:
+                yield anchor
+            continue
         eligible = [t for t in found if t in counts and counts[t] < 4]
         if eligible:
             yield anchor
@@ -327,7 +403,7 @@ def _paper_records(request, title, doc, retriever, query, followup, db):
 
     initial = search(query)
     targets = parameter_targets(request.question) if request.metric == "parameters" else []
-    if db is not None and targets:
+    if db is not None and request.metric == "parameters":
         collect(parameter_chunks(db, doc, targets))
     collect(initial)
     incomplete = not unique_rows or any(
@@ -340,9 +416,7 @@ def _paper_records(request, title, doc, retriever, query, followup, db):
             add_table_settings(row, anchors)
 
     def priority(row):
-        requested = bool(
-            targets and (str(Decimal(row.value[:-1]).normalize()), row.value[-1]) in targets
-        )
+        requested = bool(targets and (row.value[:-1], row.value[-1]) in targets)
         return (not requested, -len(row.conditions))
 
     return sorted(unique_rows.values(), key=priority)[:16], incomplete

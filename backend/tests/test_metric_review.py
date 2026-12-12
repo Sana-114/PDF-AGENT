@@ -111,7 +111,7 @@ def test_followup_requires_explicit_link_to_table():
         assert bool(result.groups[0][0].condition_sources) == (number == 3)
 
 
-def test_different_scale_units_and_ambiguous_scopes():
+def test_different_scale_units_and_per_expert_scope():
     results = check(
         "parameters",
         Search(
@@ -128,4 +128,43 @@ def test_different_scale_units_and_ambiguous_scopes():
         ),
     )
     assert "后者数值较高" in results.verdicts[0][0].wording
-    assert results.verdicts[1][0].status == "insufficient"
+    assert results.verdicts[1][0].status == "conflict"
+
+
+def test_compact_chinese_and_equivalent_quantities():
+    expected = [("175", "B"), ("671", "B"), ("37", "B")]
+    for query in [
+        "比较GPT-3的175B和DeepSeek-V3的671B、37B",
+        "1750亿、6710亿、370亿参数",
+        "175000M、0.671T、37 billion",
+    ]:
+        assert parameter_targets(query) == expected
+    assert parameter_targets("1.2万亿、1.2 trillion、4百万、RTX4090、32MB、BERT、28.4 BLEU") == [
+        ("1.2", "T"),
+        ("4", "M"),
+    ]
+
+
+def test_expert_and_table_scope_and_mixed_units():
+    a = anchor(
+        "a", "The model with 7B parameters for each expert. A model with 1.2 trillion parameters."
+    )
+    b = anchor(
+        "b",
+        "| Model | Total params (B) | Active parameters | FLOPs |\n| X | 1200 | 7B | 8T |",
+        "table",
+    )
+    result = check("parameters", Search({"a": [a], "b": [b]}))
+    assert [r.value for r in result.groups[1]] == ["1.2T", "7B"]
+    assert result.groups[0][0].conditions == {"参数口径": "单专家参数"}
+    assert result.verdicts[0][0].status == "conflict"
+    assert "数值相同" in result.verdicts[1][0].wording
+    assert result.verdicts[1][1].status == "conflict"
+
+
+def test_chinese_measurements_keep_unknown_scope_unranked():
+    a = anchor("a", "共有1750亿个总参数。约370亿个激活参数。")
+    b = anchor("b", "模型包含6710亿参数。")
+    result = check("parameters", Search({"a": [a], "b": [b]}))
+    assert [r.value for r in result.groups[0]] == ["175B"]
+    assert result.verdicts[0][0].status == "insufficient"
