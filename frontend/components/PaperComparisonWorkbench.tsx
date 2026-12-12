@@ -28,6 +28,7 @@ const RELATION_LABELS: Record<ComparisonRelation, string> = {
 const SUGGESTIONS = [
   "对比这些论文的核心方法、继承关系与关键差异",
   "对比模型规模、训练设置和实验结果",
+  "比较两篇论文的参数量，哪个模型更大？",
   "哪些结论一致，哪些结论存在明确冲突？",
 ];
 
@@ -54,6 +55,12 @@ export default function PaperComparisonWorkbench({
     });
   }, [readyDocuments]);
 
+  function editQuestion(value: string) {
+    setQuestion(value);
+    setResult(null);
+    setError(null);
+  }
+
   function toggleDocument(documentId: string) {
     setSelectedIds((current) => {
       if (current.includes(documentId)) {
@@ -71,6 +78,7 @@ export default function PaperComparisonWorkbench({
     const cleanQuestion = question.trim();
     if (selectedIds.length < 2 || !cleanQuestion || running) return;
     setRunning(true);
+    setResult(null);
     setError(null);
     try {
       setResult(await comparePapers(cleanQuestion, selectedIds));
@@ -81,6 +89,7 @@ export default function PaperComparisonWorkbench({
     }
   }
 
+  const automatic = result?.provider === "metric_review";
   const evidenceById = new Map(
     (result?.evidence || []).map((item) => [item.evidence_id, item]),
   );
@@ -110,7 +119,7 @@ export default function PaperComparisonWorkbench({
                 <input
                   aria-label={`${document.title || document.original_filename} (${document.original_filename})`}
                   checked={selected}
-                  disabled={!selected && selectedIds.length >= 6}
+                  disabled={running || (!selected && selectedIds.length >= 6)}
                   onChange={() => toggleDocument(document.id)}
                   type="checkbox"
                 />
@@ -131,8 +140,9 @@ export default function PaperComparisonWorkbench({
         <form onSubmit={submit}>
           <label htmlFor="comparison-question">对比维度或问题</label>
           <textarea
+            disabled={running}
             id="comparison-question"
-            onChange={(event) => setQuestion(event.target.value)}
+            onChange={(event) => editQuestion(event.target.value)}
             placeholder="例如：BERT 继承了 Transformer Encoder 的哪些设计，又舍弃了什么？"
             rows={3}
             value={question}
@@ -140,7 +150,7 @@ export default function PaperComparisonWorkbench({
           <div className="comparison-form-actions">
             <div>
               {SUGGESTIONS.map((item) => (
-                <button key={item} onClick={() => setQuestion(item)} type="button">
+                <button key={item} disabled={running} onClick={() => editQuestion(item)} type="button">
                   {item}
                 </button>
               ))}
@@ -167,10 +177,45 @@ export default function PaperComparisonWorkbench({
         {running && (
           <div className="comparison-placeholder loading">
             <strong>正在逐篇检索并建立来源对照…</strong>
-            <p>随后由 {selectedIds.length} 篇论文的原文证据共同约束模型回答。</p>
+            <p>正在核对 {selectedIds.length} 篇论文中的相关记录。</p>
           </div>
         )}
-        {result && !running && (
+        {result && !running && automatic && (
+          <section className="comparison-result measurement-answer" aria-live="polite">
+            <header className="comparison-result-heading">
+              <strong>{result.insufficient_evidence ? "需要补充条件" :
+                result.stats.conflict_count ? "比较条件不同" : "已核对比较条件"}</strong>
+              <small>原文数值核对</small>
+            </header>
+            <article className="comparison-answer">
+              {result.answer.split("\n").map((line, index) => <p key={index}>{line}</p>)}
+            </article>
+            <div className="comparison-claims">
+              {result.papers.map(paper => (
+                <article key={paper.document_id}>
+                  <strong>{paper.title}</strong>
+                  <div>
+                    {paper.evidence_ids.map(id => {
+                      const source = evidenceById.get(id);
+                      return source && (
+                        <button type="button" key={id} data-evidence-id={id}
+                          title={source.quote} onClick={() => onOpenEvidence(source)}>
+                          {id} · 查看原文 · p.{source.page_number}
+                        </button>
+                      );
+                    })}
+                    {!paper.evidence_ids.length && <small>所问数值缺少可定位的原文。</small>}
+                  </div>
+                </article>
+              ))}
+            </div>
+            <details className="comparison-trace">
+              <summary>查看核对过程</summary>
+              {result.trace.map(step => <p key={step.skill}>{step.summary}</p>)}
+            </details>
+          </section>
+        )}
+        {result && !running && !automatic && (
           <div className="comparison-result">
             <header className="comparison-result-heading">
               <div>

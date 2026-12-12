@@ -57,7 +57,7 @@ FACTORS = {"T": 10**12, "B": 10**9, "M": 10**6, "万亿": 10**12, "亿": 10**8, 
 QUANTITY = rf"(?<![a-zA-Z0-9_.])(?<![0-9],)(\d{{1,12}}(?:\.\d{{1,9}})?)\s*({UNITS})(?![a-zA-Z0-9_])"
 PARAM = re.compile(
     rf"({NUMBER})\s*({UNITS})(?:[-\s]+(?:(total|trainable|active|activated)\s+)?parameters?\b"
-    r"|\s+(activated|active) (?:for|per) (?:each |every )?token\b)",
+    r"|\s+(?:are\s+)?(activated|active) (?:for|per) (?:each |every )?token\b)",
     re.I,
 )
 CHINESE_PARAM = re.compile(QUANTITY + r"\s*个?\s*(总|可训练|激活|单专家)?参数", re.I)
@@ -278,6 +278,15 @@ def judge(metric, left, right):
             wording=wording + "，现有证据不足以给出排名。",
         )
 
+    conclusion = comparison_conclusion(metric, left, right)
+    return Finding(
+        status="comparable",
+        reason="所核对的" + "、".join(FIELDS[metric]) + "一致",
+        wording=wording + "。" + conclusion,
+    )
+
+
+def comparison_conclusion(metric, left, right):
     def magnitude(row):
         if metric == "bleu":
             return Decimal(row.value)
@@ -286,11 +295,7 @@ def judge(metric, left, right):
     a, b = magnitude(left), magnitude(right)
     relation = "前者数值较高" if a > b else "后者数值较高" if b > a else "两者数值相同"
     scope = "、".join(left.conditions[k] for k in FIELDS[metric])
-    return Finding(
-        status="comparable",
-        reason="所核对的" + "、".join(FIELDS[metric]) + "一致",
-        wording=wording + f"。按相同口径（{scope}），{relation}。",
-    )
+    return f"按相同口径（{scope}），{relation}。"
 
 
 def add_table_settings(row, anchors):

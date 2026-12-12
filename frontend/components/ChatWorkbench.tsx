@@ -46,6 +46,7 @@ export default function ChatWorkbench({
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [active, setActive] = useState<ConversationDetail | null>(null);
   const [selectedDocument, setSelectedDocument] = useState("all");
+  const [comparisonDocument, setComparisonDocument] = useState("");
   const [question, setQuestion] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [preview, setPreview] = useState<StreamPreview>(EMPTY_PREVIEW);
@@ -112,7 +113,7 @@ export default function ChatWorkbench({
   async function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanQuestion = question.trim();
-    if (!cleanQuestion || sending) return;
+    if (!cleanQuestion || sending || (!active && !scopeAvailable)) return;
 
     setSending(true);
     setError(null);
@@ -124,7 +125,7 @@ export default function ChatWorkbench({
       let conversation = active;
       if (!conversation) {
         conversation = await createConversation(
-          selectedDocument === "all" ? [] : [selectedDocument],
+          selectedDocument === "all" ? [] : [selectedDocument, comparisonDocument].filter(Boolean),
         );
         setActive(conversation);
       }
@@ -132,7 +133,7 @@ export default function ChatWorkbench({
         onStatus: (payload) => setStreamStatus(payload.message),
         onStart: (payload) => {
           setStreamStatus("正在整理回答…");
-          setPreview((current) => ({ ...current, model: payload.model || payload.provider }));
+          setPreview((current) => ({ ...current, model: payload.provider === "metric_review" ? "原文数值核对" : payload.model || payload.provider }));
         },
         onDelta: (text) =>
           setPreview((current) => ({ ...current, content: current.content + text })),
@@ -164,6 +165,9 @@ export default function ChatWorkbench({
   }
 
   const readyDocuments = documents.filter((item) => item.status === "ready");
+  const scopeAvailable = [selectedDocument, comparisonDocument].every(id =>
+    !id || id === "all" || readyDocuments.some(item => item.id === id)
+  );
   const activeScope = active
     ? active.document_ids.length === 0
       ? "全部已就绪文献"
@@ -286,9 +290,16 @@ export default function ChatWorkbench({
               新会话检索范围
               <select
                 value={selectedDocument}
-                onChange={(event) => setSelectedDocument(event.target.value)}
+                disabled={sending}
+                onChange={(event) => {
+                  setSelectedDocument(event.target.value);
+                  setComparisonDocument("");
+                }}
               >
                 <option value="all">全部已就绪文献</option>
+                {selectedDocument !== "all" && !readyDocuments.some(item => item.id === selectedDocument) && (
+                  <option disabled value={selectedDocument}>原文献已不可用</option>
+                )}
                 {readyDocuments.map((document) => (
                   <option key={document.id} value={document.id}>
                     {document.title || document.original_filename}
@@ -297,15 +308,38 @@ export default function ChatWorkbench({
               </select>
             </label>
           )}
+          {!active && selectedDocument !== "all" && (readyDocuments.length > 1 || comparisonDocument) && (
+            <label>
+              对比文献
+              <select
+                value={comparisonDocument}
+                disabled={sending}
+                onChange={(event) => setComparisonDocument(event.target.value)}
+              >
+                <option value="">仅检索第一篇</option>
+                {comparisonDocument && !readyDocuments.some(item => item.id === comparisonDocument) && (
+                  <option disabled value={comparisonDocument}>对比文献已不可用</option>
+                )}
+                {readyDocuments.filter(item => item.id !== selectedDocument).map(item => (
+                  <option key={item.id} value={item.id}>{item.title || item.original_filename}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!active && !scopeAvailable && (
+            <small role="alert">所选文献已不可用，请重新选择检索范围。</small>
+          )}
           <div>
             <textarea
               disabled={sending}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder={active ? "继续追问，例如：第二个参数为什么这样设置？" : "例如：这篇论文使用了哪些训练超参数？"}
+              placeholder={active ? "继续追问" : comparisonDocument
+                ? "例如，比较这两篇论文的参数量，哪个模型更大？"
+                : "例如，这篇论文使用了哪些训练超参数？"}
               rows={3}
               value={question}
             />
-            <button disabled={sending || !question.trim()} type="submit">
+            <button disabled={sending || !question.trim() || (!active && !scopeAvailable)} type="submit">
               {sending ? "检索中…" : "检索并回答"}
             </button>
           </div>
@@ -329,7 +363,7 @@ function ChatMessage({
       <div className="chat-bubble">
         {message.role === "assistant" && (
           <small>
-            {message.model || message.provider || "文献检索"} · {
+            {message.provider === "metric_review" ? "原文数值核对" : message.model || message.provider || "文献检索"} · {
               message.trace.some((step) => step.skill === "audit_answer_completeness"
                 && step.status === "incomplete") ? "部分回答" :
                 message.insufficient_evidence ? "证据不足" : "附原文引用"
@@ -339,13 +373,13 @@ function ChatMessage({
         <p>{message.content}</p>
         {message.role === "assistant" && (
           <>
-            <ClaimList
+            {message.provider !== "metric_review" && <ClaimList
               claims={message.claims}
               evidence={message.evidence}
               onOpenEvidence={onOpenEvidence}
-            />
+            />}
             {message.evidence.length > 0 && (
-              <details className="chat-evidence-details">
+              <details className="chat-evidence-details" open={message.provider === "metric_review"}>
                 <summary>查看 {message.evidence.length} 条原文证据</summary>
                 <div>
                   {message.evidence.map((evidence) => (
@@ -355,7 +389,7 @@ function ChatMessage({
                       type="button"
                     >
                       <strong>{evidence.evidence_id} · p.{evidence.page_number}</strong>
-                      <span>{evidence.section || evidence.document_title}</span>
+                      <span>{evidence.document_title || evidence.section}</span>
                       <small>{evidence.quote}</small>
                     </button>
                   ))}

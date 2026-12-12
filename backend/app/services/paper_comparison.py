@@ -505,7 +505,7 @@ class PaperComparisonService:
             answer=answer,
             papers=papers,
             claims=claims,
-            matrix=_build_matrix(claims, papers, allowed),
+            matrix=build_comparison_matrix(claims, papers, allowed),
             evidence=evidence,
             stats=ComparisonStatsRead(
                 agreement_count=counts["agreement"],
@@ -1062,7 +1062,7 @@ def _render_validated_answer(question: str, claims: list[ComparisonClaimRead]) -
     )
 
 
-def _build_matrix(
+def build_comparison_matrix(
     claims: list[ComparisonClaimRead],
     papers: list[ComparisonPaperRead],
     evidence: dict[str, EvidenceAnchor],

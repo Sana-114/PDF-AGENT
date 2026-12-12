@@ -10,6 +10,7 @@ from app.llm.base import LLMConfigurationError, LLMProvider, LLMResponseError
 from app.llm.extractive import ExtractiveProvider
 from app.schemas.agent import (
     AgentTraceStep,
+    AnswerClaim,
     AskRequest,
     AskResponse,
 )
@@ -20,6 +21,7 @@ from app.services.answer_completeness import (
     current_question,
     missing_fields,
 )
+from app.services.automatic_comparison import automatic_comparison
 from app.services.baseline_evidence import baseline_citations, matches_baseline_reference
 from app.services.grounded_text import (
     audit_grounded_claims,
@@ -61,6 +63,20 @@ class ResearchAgent:
         diversify_documents: bool = False,
         include_writing_context: bool = False,
     ) -> AskResponse:
+        if not include_writing_context and self.registry is skill_registry:
+            checked = automatic_comparison(self.session, request.question, request.document_ids)
+            if checked is not None:
+                return AskResponse(
+                    answer=checked.answer,
+                    claims=[
+                        AnswerClaim(text=c.text, evidence_ids=c.evidence_ids)
+                        for c in checked.claims
+                    ],
+                    evidence=checked.evidence,
+                    insufficient_evidence=checked.insufficient_evidence,
+                    provider=checked.provider,
+                    trace=checked.trace,
+                )
         trace: list[AgentTraceStep] = []
         started = perf_counter()
         diversify_documents = diversify_documents or bool(

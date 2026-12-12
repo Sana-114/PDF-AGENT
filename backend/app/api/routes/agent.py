@@ -35,6 +35,7 @@ from app.schemas.conversation import (
     ConversationTurnRead,
 )
 from app.services.academic_translation import translate_protected_text
+from app.services.automatic_comparison import automatic_comparison
 from app.services.conversations import (
     ConversationNotFoundError,
     ConversationService,
@@ -116,6 +117,9 @@ async def compare_documents(
         )
     order = {document_id: index for index, document_id in enumerate(request.document_ids)}
     documents.sort(key=lambda item: order[item.id])
+    checked = automatic_comparison(db, request.question, request.document_ids, documents=documents)
+    if checked is not None:
+        return checked
     return await PaperComparisonService(db).compare(
         documents,
         request.question,

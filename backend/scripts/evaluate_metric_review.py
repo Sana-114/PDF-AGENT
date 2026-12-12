@@ -121,7 +121,10 @@ def evaluate(folder, full_text=False, bge=False):
                     base = dict(question=question, document_ids=[a, b])
                     baseline = {}
                     if not full_text and not bge:
-                        old = client.post("/compare", json=base)
+                        # Preserve the free-text baseline after /compare gained
+                        # automatic routing for focused measurement questions.
+                        with patch("app.api.routes.agent.automatic_comparison", return_value=None):
+                            old = client.post("/compare", json=base)
                         old.raise_for_status()
                         baseline = old.json()
                     trace = []

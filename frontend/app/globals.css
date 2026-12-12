@@ -667,8 +667,8 @@ h1 { margin: 0; color: var(--ink); font-size: 24px; line-height: 1.2; letter-spa
 .chat-trace code { color: var(--green); }
 .chat-error { margin: 0 18px 10px; padding: 9px 11px; color: #994322; background: #fbe8e1; border-radius: 7px; font-size: 10px; }
 .chat-composer { padding: 15px 18px; background: #fbfaf5; border-top: 1px solid var(--line); }
-.chat-composer > label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); font-size: 9px; font-weight: 750; }
-.chat-composer select { min-width: 240px; padding: 6px 8px; background: white; border: 1px solid var(--line); border-radius: 6px; font-size: 10px; }
+.chat-composer > label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.chat-composer select { min-width: 0; width: min(100%, 35rem); flex: 1; padding: 6px 8px; background: white; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 .chat-composer > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; align-items: end; }
 .chat-composer textarea { width: 100%; resize: vertical; padding: 11px 12px; background: white; border: 1px solid #cfd1c6; border-radius: 8px; outline: none; font: inherit; font-size: 11px; line-height: 1.55; }
 .chat-composer textarea:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(38,116,80,.08); }
@@ -1613,3 +1613,7 @@ textarea:focus-visible {
 .metric-review p { overflow-wrap: anywhere; }
 .metric-review article { margin-top: .8rem; padding: .8rem; background: #f2f3ed; border-left: 3px solid #647867; }
 .metric-review article p { margin: .4rem 0; }
+
+.measurement-answer .comparison-answer p { font: inherit; line-height: 1.7; }
+.measurement-answer .comparison-claims button { font-size: 13px; padding: 6px 9px; }
+.measurement-answer .comparison-trace summary { font-size: 13px; }
