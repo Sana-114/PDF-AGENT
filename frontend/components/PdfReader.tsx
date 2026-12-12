@@ -498,13 +498,32 @@ export default function PdfReader({
   useEffect(() => {
     if (!bilingualOpen) previousEnd.current = null;
     if (previousEnd.current !== pageNumber || paintedPage !== pageNumber || !pageTranslation) return;
-    previousEnd.current = null;
+    const source = viewportRef.current;
+    const target = bilingualRef.current;
+    const shell = pageShellRef.current;
+    const text = target?.querySelector(".pdf-bilingual-segments");
+    if (!source || !target || !shell || !text) return;
     const last = spans.find(item => item.id === orderedSegments.at(-1)?.block_id);
     sourceColumnRef.current = last?.column ?? "right";
     setActiveTranslationBlock(last?.id ?? null);
-    for (const pane of [viewportRef.current, bilingualRef.current]) {
-      if (pane) scrollToPosition(pane, pane.scrollHeight);
-    }
+    // Loading fonts and fitting the canvas can reflow either pane after paint.
+    // Keep the end anchored only until the reader takes control.
+    const observer = new ResizeObserver(() => {
+      scrollToPosition(source, source.scrollHeight);
+      scrollToPosition(target, target.scrollHeight);
+    });
+    observer.observe(shell);
+    observer.observe(text);
+    const stop = () => {
+      observer.disconnect();
+      if (previousEnd.current === pageNumber) previousEnd.current = null;
+    };
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+    for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true });
+    return () => {
+      observer.disconnect();
+      for (const event of events) window.removeEventListener(event, stop, true);
+    };
   }, [bilingualOpen, pageNumber, paintedPage, pageTranslation, spans, orderedSegments]);
 
   function scrollToPosition(pane: HTMLElement, top: number) {
@@ -548,7 +567,8 @@ export default function PdfReader({
     const synced = (pane: HTMLElement) => {
       const expected = syncedPositions.current.get(pane);
       syncedPositions.current.delete(pane);
-      return expected === pane.scrollTop;
+      return previousEnd.current !== null
+        || (expected !== undefined && Math.abs(expected - pane.scrollTop) < 1);
     };
     const selectColumn = (event: PointerEvent | WheelEvent) => {
       const rect = shell.getBoundingClientRect();
@@ -591,7 +611,7 @@ export default function PdfReader({
     if (!bilingualOpen || !continuousReading || !source || !target) return;
     const turn = (event: WheelEvent) => {
       if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)
-        || (event.target instanceof Element && event.target.closest("select, input, button"))) return;
+        || (event.target instanceof Element && event.target.closest("select, input"))) return;
       const pane = event.currentTarget as HTMLElement;
       const now = performance.now();
       const times = wheelTime.current;
@@ -600,12 +620,14 @@ export default function PdfReader({
       times.last = now;
       const next = pageNumber + direction;
       if (!direction || !pageTranslation || paintedPage !== pageNumber || next < 1 || next > numPages) return;
+      // Don't let the same wheel event scroll the freshly mounted page.
+      event.preventDefault();
       times.turn = now;
       previousEnd.current = direction < 0 ? next : null;
       setPageNumber(next);
     };
-    source.addEventListener("wheel", turn, { passive: true });
-    target.addEventListener("wheel", turn, { passive: true });
+    source.addEventListener("wheel", turn, { passive: false });
+    target.addEventListener("wheel", turn, { passive: false });
     return () => {
       source.removeEventListener("wheel", turn);
       target.removeEventListener("wheel", turn);

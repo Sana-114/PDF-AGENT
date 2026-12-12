@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { checkBilingualPaging } from './checkBilingualPaging.mjs';
 import { waitForPaintedPdfPage } from './pdfRenderReady.mjs';
 
 const output = path.resolve(process.env.PDFAGENT_READING_OUTPUT || '../backend/tmp/demo-final-20261110/reading-take1');
@@ -84,6 +85,13 @@ try {
     const [download] = await Promise.all([page.waitForEvent('download'), exportLink.click()]);
     await download.saveAs(path.join(output, 'translation.html'));
     report.checks.push('completed full-document HTML download');
+  }
+  if (!recording && process.env.PDFAGENT_CHECK_PAGING === "true") {
+    const completed = reader.locator(".pdf-translation-job.completed strong");
+    const total = Number((await completed.innerText()).split("/")[0]);
+    assert.ok(Number.isInteger(total) && total > 1);
+    await checkBilingualPaging(page, reader, total);
+    report.checks.push("both panes reached page boundaries on " + (total - 1) * 2 + " turns");
   }
   report.paper = paper;
   report.source_blocks = [abstract.block_id, other.block_id];
