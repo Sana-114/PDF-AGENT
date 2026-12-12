@@ -30,6 +30,7 @@ import {
   TranslationResponse,
 } from "../lib/api";
 import { readableRequestError } from "../lib/requestError";
+import { readingOrder, readingPosition, readingSpans, wheelTurn, type Column } from "../lib/bilingualReading";
 import { bboxToPercentRect } from "../lib/pdfGeometry";
 import {
   adjacentCitationLocation,
@@ -217,10 +218,14 @@ export default function PdfReader({
   const [activeTranslationBlock, setActiveTranslationBlock] = useState<string | null>(null);
   const [translationFontSize, setTranslationFontSize] = useState(16);
   const [viewportWidth, setViewportWidth] = useState(0);
-  const scrollLockRef = useRef(false);
-  const sourceColumnRef = useRef<number | null>(null);
+  const [continuousReading, setContinuousReading] = useState(false);
+  const [paintedPage, setPaintedPage] = useState(0);
+  const previousEnd = useRef<number | null>(null);
+  const wheelTime = useRef({ last: -Infinity, turn: -Infinity });
+  const syncedPositions = useRef(new WeakMap<HTMLElement, number>());
+  const sourceColumnRef = useRef<Column>("left");
   const [bilingualTarget, setBilingualTarget] = useState<"zh" | "en">("zh");
-  const [pageTranslation, setPageTranslation] = useState<DocumentPageTranslation | null>(null);
+  const [loadedTranslation, setPageTranslation] = useState<DocumentPageTranslation | null>(null);
   const [pageTranslationLoading, setPageTranslationLoading] = useState(false);
   const [pageTranslationError, setPageTranslationError] = useState<string | null>(null);
   const [translationJob, setTranslationJob] = useState<DocumentTranslationJob | null>(null);
@@ -237,6 +242,13 @@ export default function PdfReader({
   const viewportRef = useRef<HTMLDivElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
 
+  const pageTranslation = loadedTranslation?.document_id === documentId
+    && loadedTranslation.page_number === pageNumber && loadedTranslation.target_language === bilingualTarget
+    ? loadedTranslation : null;
+  const spans = useMemo(() => readingSpans(pageTranslation?.segments ?? [], pageSize?.width ?? 0),
+    [pageTranslation, pageSize]);
+  const orderedSegments = useMemo(() => readingOrder(pageTranslation?.segments ?? [], spans),
+    [pageTranslation, spans]);
   const flatOutline = useMemo(() => flattenOutline(outline), [outline]);
   const activeOutline = useMemo(
     () => flatOutline.reduce<DocumentOutlineNode | undefined>(
@@ -283,7 +295,7 @@ export default function PdfReader({
     targetPage: number,
     targetLanguage: "zh" | "en",
   ) => {
-    const cacheKey = `${targetPage}:${targetLanguage}`;
+    const cacheKey = `${documentId}:${targetPage}:${targetLanguage}`;
     translationRequestRef.current = cacheKey;
     const cached = translationCacheRef.current.get(cacheKey);
     if (cached) {
@@ -404,6 +416,7 @@ export default function PdfReader({
   useEffect(() => {
     setPageInput(String(pageNumber));
     setPageSize(null);
+    setPaintedPage(0);
     setSelectionDraft(null);
     setTranslation(null);
     setTranslationError(null);
@@ -443,7 +456,7 @@ export default function PdfReader({
         .then((status) => {
           if (!active) return;
           setTranslationJob(status);
-          const cacheKey = `${pageNumber}:${bilingualTarget}`;
+          const cacheKey = `${documentId}:${pageNumber}:${bilingualTarget}`;
           if (
             status.completed_pages >= pageNumber
             && !translationCacheRef.current.has(cacheKey)
@@ -477,62 +490,127 @@ export default function PdfReader({
 
   useEffect(() => {
     setActiveTranslationBlock(null);
-    sourceColumnRef.current = null;
-  }, [pageNumber, bilingualTarget]);
+    sourceColumnRef.current = "left";
+    if (previousEnd.current !== pageNumber) previousEnd.current = null;
+    bilingualRef.current?.scrollTo({ top: 0 });
+  }, [documentId, pageNumber, bilingualTarget]);
 
-  function focusTranslation(blockId: string, origin: "pdf" | "translation", manual = false) {
+  useEffect(() => {
+    if (!bilingualOpen) previousEnd.current = null;
+    if (previousEnd.current !== pageNumber || paintedPage !== pageNumber || !pageTranslation) return;
+    previousEnd.current = null;
+    const last = spans.find(item => item.id === orderedSegments.at(-1)?.block_id);
+    sourceColumnRef.current = last?.column ?? "right";
+    setActiveTranslationBlock(last?.id ?? null);
+    for (const pane of [viewportRef.current, bilingualRef.current]) {
+      if (pane) scrollToPosition(pane, pane.scrollHeight);
+    }
+  }, [bilingualOpen, pageNumber, paintedPage, pageTranslation, spans, orderedSegments]);
+
+  function scrollToPosition(pane: HTMLElement, top: number) {
+    pane.scrollTop = top;
+    // Ignore only the scroll we initiated. A new user gesture wins immediately.
+    syncedPositions.current.set(pane, pane.scrollTop);
+  }
+
+  function focusTranslation(blockId: string, origin: "pdf" | "translation", manual = false, progress = 0) {
     const segment = pageTranslation?.segments.find(item => item.block_id === blockId);
     const source = viewportRef.current;
     const target = bilingualRef.current;
     const shell = pageShellRef.current;
     if (!segment || !source || !target || !shell || !pageSize) return;
     setActiveTranslationBlock(blockId);
-    scrollLockRef.current = true;
+    const column = spans.find(item => item.id === blockId)?.column;
+    if (column) sourceColumnRef.current = column;
     if (origin === "translation" && segment.bbox) {
-      sourceColumnRef.current = segment.bbox[0];
       const rect = shell.getBoundingClientRect();
       const viewport = source.getBoundingClientRect();
-      source.scrollTop += rect.top - viewport.top + segment.bbox[1] / pageSize.height * rect.height - 60;
+      const [, top, , bottom] = segment.bbox;
+      scrollToPosition(source, source.scrollTop + rect.top - viewport.top
+        + (top + progress * (bottom - top)) / pageSize.height * rect.height - 60);
       source.scrollLeft += rect.left - viewport.left + segment.bbox[0] / pageSize.width * rect.width - 24;
     }
     if (origin === "pdf" || manual) {
       const article = Array.from(target.querySelectorAll<HTMLElement>("[data-block-id]"))
         .find(item => item.dataset.blockId === blockId);
-      if (article) target.scrollTop += article.getBoundingClientRect().top
-        - target.getBoundingClientRect().top - 110;
+      const rect = article?.querySelector("p")?.getBoundingClientRect();
+      if (rect) scrollToPosition(target, target.scrollTop + rect.top + progress * rect.height
+        - target.getBoundingClientRect().top - 110);
     }
-    requestAnimationFrame(() => requestAnimationFrame(() => { scrollLockRef.current = false; }));
   }
 
   useEffect(() => {
     const source = viewportRef.current;
     const target = bilingualRef.current;
-    if (!bilingualOpen || !synchronizedScroll || !source || !target || !pageSize) return;
+    const shell = pageShellRef.current;
+    if (!bilingualOpen || !synchronizedScroll || !source || !target || !shell || !pageSize
+      || paintedPage !== pageNumber || !pageTranslation) return;
+    const synced = (pane: HTMLElement) => {
+      const expected = syncedPositions.current.get(pane);
+      syncedPositions.current.delete(pane);
+      return expected === pane.scrollTop;
+    };
+    const selectColumn = (event: PointerEvent | WheelEvent) => {
+      const rect = shell.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width;
+      if (x > .04 && x < .47) sourceColumnRef.current = "left";
+      if (x > .53 && x < .96) sourceColumnRef.current = "right";
+    };
     const fromPdf = () => {
-      if (scrollLockRef.current || !pageShellRef.current) return;
-      const rect = pageShellRef.current.getBoundingClientRect();
+      if (synced(source)) return;
+      const rect = shell.getBoundingClientRect();
       const y = (source.getBoundingClientRect().top + 60 - rect.top) / rect.height * pageSize.height;
-      const candidates = pageTranslation?.segments.filter(item => item.bbox
-        && (sourceColumnRef.current === null || Math.abs(item.bbox[0] - sourceColumnRef.current) < pageSize.width * .25)) ?? [];
-      const nearest = candidates.reduce<typeof candidates[number] | null>((best, item) =>
-        !best || Math.abs(item.bbox![1] - y) < Math.abs(best.bbox![1] - y) ? item : best, null);
-      if (nearest) focusTranslation(nearest.block_id, "pdf");
+      const match = readingPosition(spans, y, sourceColumnRef.current);
+      if (match) focusTranslation(match.id, "pdf", false, match.progress);
     };
+    const articles = Array.from(target.querySelectorAll<HTMLElement>("[data-block-id]"));
     const fromTranslation = () => {
-      if (scrollLockRef.current) return;
-      const top = target.getBoundingClientRect().top + 110;
-      const articles = Array.from(target.querySelectorAll<HTMLElement>("[data-block-id]"));
-      const nearest = articles.reduce<HTMLElement | null>((best, item) =>
-        !best || Math.abs(item.getBoundingClientRect().top - top) < Math.abs(best.getBoundingClientRect().top - top) ? item : best, null);
-      if (nearest?.dataset.blockId) focusTranslation(nearest.dataset.blockId, "translation");
+      if (synced(target)) return;
+      const translated = articles.map(article => {
+        const { top, bottom } = article.querySelector("p")!.getBoundingClientRect();
+        return { id: article.dataset.blockId!, top, bottom };
+      });
+      const match = readingPosition(translated, target.getBoundingClientRect().top + 110);
+      if (match) focusTranslation(match.id, "translation", false, match.progress);
     };
+    source.addEventListener("pointermove", selectColumn);
+    source.addEventListener("wheel", selectColumn, { passive: true });
     source.addEventListener("scroll", fromPdf, { passive: true });
     target.addEventListener("scroll", fromTranslation, { passive: true });
     return () => {
+      source.removeEventListener("pointermove", selectColumn);
+      source.removeEventListener("wheel", selectColumn);
       source.removeEventListener("scroll", fromPdf);
       target.removeEventListener("scroll", fromTranslation);
     };
-  }, [bilingualOpen, pageTranslation, synchronizedScroll, pageSize]);
+  }, [bilingualOpen, pageTranslation, synchronizedScroll, pageSize, spans, paintedPage, pageNumber]);
+
+  useEffect(() => {
+    const source = viewportRef.current;
+    const target = bilingualRef.current;
+    if (!bilingualOpen || !continuousReading || !source || !target) return;
+    const turn = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+        || (event.target instanceof Element && event.target.closest("select, input, button"))) return;
+      const pane = event.currentTarget as HTMLElement;
+      const now = performance.now();
+      const times = wheelTime.current;
+      const direction = wheelTurn({ top: pane.scrollTop, max: pane.scrollHeight - pane.clientHeight,
+        delta: event.deltaY, idleMs: now - times.last, sinceTurnMs: now - times.turn });
+      times.last = now;
+      const next = pageNumber + direction;
+      if (!direction || !pageTranslation || paintedPage !== pageNumber || next < 1 || next > numPages) return;
+      times.turn = now;
+      previousEnd.current = direction < 0 ? next : null;
+      setPageNumber(next);
+    };
+    source.addEventListener("wheel", turn, { passive: true });
+    target.addEventListener("wheel", turn, { passive: true });
+    return () => {
+      source.removeEventListener("wheel", turn);
+      target.removeEventListener("wheel", turn);
+    };
+  }, [bilingualOpen, continuousReading, pageNumber, numPages, pageTranslation, paintedPage]);
 
   function goToPage(target: number) {
     const roundedTarget = Math.max(1, Math.round(target));
@@ -614,8 +692,8 @@ export default function PdfReader({
         const segment = pageTranslation?.segments.find(item => item.bbox
           && x >= item.bbox[0] && x <= item.bbox[2] && y >= item.bbox[1] && y <= item.bbox[3]);
         if (segment) {
-          sourceColumnRef.current = segment.bbox![0];
-          focusTranslation(segment.block_id, "pdf");
+          const [, top, , bottom] = segment.bbox!;
+          focusTranslation(segment.block_id, "pdf", false, bottom > top ? (y - top) / (bottom - top) : 0);
         }
       }
       return;
@@ -935,6 +1013,7 @@ export default function PdfReader({
                     });
                   }}
                   pageNumber={pageNumber}
+                  onRenderSuccess={() => setPaintedPage(pageNumber)}
                   renderAnnotationLayer
                   renderTextLayer
                   width={bilingualOpen && viewportWidth ? Math.max(240, viewportWidth - 48) : undefined}
@@ -1011,7 +1090,11 @@ export default function PdfReader({
               <label>译文字号 <select aria-label="译文字号" value={translationFontSize} onChange={event => setTranslationFontSize(Number(event.target.value))}>
                 {[14, 16, 18, 20].map(size => <option key={size} value={size}>{size}</option>)}
               </select></label>
-              <span>点击段落可核对原文</span>
+              <label title="滚到页首或页尾，停顿后再滚动可翻页。未翻译的页面将请求翻译。">
+                <input type="checkbox" checked={continuousReading}
+                  onChange={event => setContinuousReading(event.target.checked)} /> 滚轮连翻
+              </label>
+              <span>{continuousReading ? "页边停顿后再滚动，将翻页并加载译文" : "点击段落可核对原文"}</span>
             </div>
             {translationJob && (
               <div className={`pdf-translation-job ${translationJob.status}`}>
@@ -1050,7 +1133,7 @@ export default function PdfReader({
             )}
             {pageTranslation && (
               <div className="pdf-bilingual-segments" style={{ fontSize: translationFontSize }}>
-                {pageTranslation.segments.map((segment, index) => (
+                {orderedSegments.map((segment, index) => (
                   <article data-block-id={segment.block_id} key={segment.block_id} className={activeTranslationBlock === segment.block_id ? "active" : ""}>
                     <button type="button" className="pdf-locate-translation" disabled={!segment.bbox}
                       onClick={() => focusTranslation(segment.block_id, "translation", true)}>段落 {index + 1} · {segment.bbox ? "定位原文" : "暂无坐标"}</button>
