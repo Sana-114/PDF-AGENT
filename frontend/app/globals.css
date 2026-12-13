@@ -1659,3 +1659,13 @@ textarea:focus-visible {
 .experiment-plan dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 15px; }
 .experiment-plan dt { color: var(--green-deep); font-weight: 600; }
 .experiment-plan dd { margin: 0; }
+
+.hypothesis-check > summary { color: var(--green-deep); font-size: 16px; }
+.hypothesis-check form { margin: 12px 0; }
+.hypothesis-check textarea { margin-top: 6px; font-size: 16px; }
+.hypothesis-check form > div { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.hypothesis-check form details { border: 0; margin: 4px 0; padding: 0; }
+.hypothesis-check form details summary { font-weight: 400; text-decoration: underline; }
+.hypothesis-check > section { margin-top: 16px; }
+.hypothesis-check .dispute-sides p { margin-bottom: 12px; font-size: 15px; }
+.hypothesis-check .dispute-sides section:only-child { grid-column: 1 / -1; }

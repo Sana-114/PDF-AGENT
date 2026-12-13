@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { assessIdea, EvidenceAnchor, FeasibilityReport } from "../lib/api";
+import HypothesisCheck from "./HypothesisCheck";
 import { readableRequestError } from "../lib/requestError";
 
 interface Props {
@@ -90,6 +91,10 @@ export default function ResearchFeasibility({ ids, idea, setIdea, onOpenEvidence
               : "未找到相关原句。请尝试英文术语或补充论文，不能据此认定研究空白。"}</p>
           )}
         </div>
+        {result.preview.evidence_ids.length > 0 && (
+          <HypothesisCheck ids={ids} idea={idea.trim()} result={result}
+            onOpenEvidence={onOpenEvidence} />
+        )}
         {result.contrasts.map((contrast, i) => (
           <article key={contrast.sides[0].source.evidence_id}>
             <h3>{contrast.topic}</h3>

@@ -144,6 +144,11 @@ class OpenAIResponsesProvider:
 
         return await assess_future_work(self, source, progress)
 
+    async def classify_hypothesis(self, hypothesis, passages):
+        from app.llm.hypothesis import classify_hypothesis
+
+        return await classify_hypothesis(self, hypothesis, passages)
+
     async def propose_disputes(self, passages):
         from app.llm.disputes import propose_disputes
 

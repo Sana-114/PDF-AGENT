@@ -1297,6 +1297,7 @@ export async function scanDisputes(
 }
 
 export interface FeasibilityReport {
+  preview: { evidence_ids: string[]; digest: string };
   terms: string[];
   matches: { terms: string[]; source: EvidenceAnchor }[];
   directions: {
@@ -1318,6 +1319,30 @@ export async function assessIdea(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ document_ids: ids, idea }),
+    signal,
+  }));
+  return response.json();
+}
+
+export interface HypothesisReport {
+  status: "checked" | "unavailable" | "insufficient";
+  findings: {
+    evidence_id: string;
+    relation: "supports" | "counterexample" | "different_conditions";
+    reason: string;
+  }[];
+  withheld: number;
+  scope_excluded: number;
+  missing_scope: string[];
+}
+
+export async function checkHypothesis(
+  ids: string[], idea: string, hypothesis: string, digest: string, signal: AbortSignal,
+): Promise<HypothesisReport> {
+  const response = await assertResponse(await fetch(API_BASE_URL + "/agent/compare/hypothesis", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_ids: ids, idea, hypothesis, digest }),
     signal,
   }));
   return response.json();

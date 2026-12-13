@@ -27,6 +27,7 @@ from app.services.dispute_discovery import (
     same_work,
 )
 from app.services.evidence_review import EvidenceReviewService
+from app.services.hypothesis import hypothesis_sources, preview_evidence
 
 # Aliases collapse into a single concept. Match English token boundaries even
 # inside mixed Chinese questions, e.g. "使用LoRA" should not also match QLoRA.
@@ -228,7 +229,9 @@ async def assess_idea(db: Session, documents: list[Document], idea: str) -> Feas
     # A partial match may warrant reading, but must not trigger a protocol
     # about an unrelated intervention just because a method name coincides.
     experiment = _protocol(contrasts[0]) if contrasts else None
+    preview = preview_evidence(idea, documents, hypothesis_sources(contrasts, matches))
     return FeasibilityReport(
+        preview=preview,
         terms=list(terms),
         matches=matches,
         directions=leads,

@@ -93,7 +93,37 @@ class ExperimentPlan(BaseModel):
     measurement: str
 
 
+class HypothesisPreview(BaseModel):
+    evidence_ids: list[str]
+    digest: str
+
+
+class HypothesisRequest(FeasibilityRequest):
+    hypothesis: str = Field(min_length=5, max_length=400)
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @field_validator("hypothesis", mode="before")
+    @classmethod
+    def strip_hypothesis(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class HypothesisFinding(BaseModel):
+    evidence_id: str
+    relation: Literal["supports", "counterexample", "different_conditions"]
+    reason: str
+
+
+class HypothesisReport(BaseModel):
+    status: Literal["checked", "unavailable", "insufficient"]
+    findings: list[HypothesisFinding] = Field(default_factory=list)
+    withheld: int = 0
+    scope_excluded: int = 0
+    missing_scope: list[str] = Field(default_factory=list)
+
+
 class FeasibilityReport(BaseModel):
+    preview: HypothesisPreview
     terms: list[str]
     matches: list[TopicMatch]
     directions: list[ResearchLead]

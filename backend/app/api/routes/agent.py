@@ -34,6 +34,8 @@ from app.schemas.comparison import (
     DisputeRequest,
     FeasibilityReport,
     FeasibilityRequest,
+    HypothesisReport,
+    HypothesisRequest,
 )
 from app.schemas.conversation import (
     ConversationAskRequest,
@@ -50,6 +52,7 @@ from app.services.conversations import (
     ConversationValidationError,
 )
 from app.services.dispute_discovery import discover_disputes
+from app.services.hypothesis import check_hypothesis, hypothesis_sources
 from app.services.metric_review import ReviewRequest, ReviewResult, review
 from app.services.paper_comparison import PaperComparisonService
 from app.services.research_feasibility import assess_idea
@@ -131,6 +134,18 @@ async def check_feasibility(
     request: FeasibilityRequest, db: Annotated[Session, Depends(get_db)]
 ) -> FeasibilityReport:
     return await assess_idea(db, _comparison_documents(request, db), request.idea)
+
+
+@router.post("/compare/hypothesis", response_model=HypothesisReport)
+async def review_hypothesis(
+    request: HypothesisRequest, db: Annotated[Session, Depends(get_db)]
+) -> HypothesisReport:
+    documents = _comparison_documents(request, db)
+    local = await assess_idea(db, documents, request.idea)
+    if local.preview.digest != request.digest:
+        raise HTTPException(status_code=409, detail="核查范围或原文已变化，请重新分析选题。")
+    sources = hypothesis_sources(local.contrasts, local.matches)
+    return await check_hypothesis(request.hypothesis, sources)
 
 
 @router.post("/compare/disputes", response_model=DisputeReport)
