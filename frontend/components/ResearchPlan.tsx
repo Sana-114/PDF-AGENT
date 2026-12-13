@@ -38,7 +38,7 @@ export default function ResearchPlan({ idea, ids, library, result, check, onOpen
   return (
     <details className="research-plan">
       <summary>整理研究计划 · {plan.sources.length} 条原文出处</summary>
-      <p>可修改实验草案，或补充自己的设计。假设与核查结果沿用上方内容。只在当前页面保留编辑，请在切换论文或选题前下载。</p>
+      <p>实验设计可编辑，假设和原文出处自动带入。切换论文或选题前请先下载。</p>
       <div className="protocol-fields">
         {protocolFields.map(([key, label]) => (
           <label key={key}>{label}

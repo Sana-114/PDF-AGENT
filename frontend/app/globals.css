@@ -1693,3 +1693,18 @@ textarea:focus-visible {
   .idea-query input { flex-basis: 100%; }
   .plan-preview { padding: 10px; }
 }
+
+.comparison-document-list label strong { font-size: 13px; line-height: 1.45; }
+.comparison-document-list label small { font-size: 12px; }
+.feasibility .research-contrast h3 { line-height: 1.45; }
+.feasibility .research-contrast > p, .hypothesis-check > section > p { font-size: 15px; }
+.feasibility .related-list label { line-height: 1.5; }
+.feasibility .related-list input { width: 16px; height: 16px; vertical-align: middle; }
+.related-papers > button { color: white; background: var(--green-deep); }
+.related-papers > button:hover:enabled { color: var(--green-deep); }
+@container (min-width: 48rem) {
+  .protocol-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .protocol-fields label:first-child { grid-column: 1 / -1; }
+  .protocol-fields textarea { min-height: 104px; }
+  .protocol-fields label:first-child textarea { min-height: 70px; }
+}

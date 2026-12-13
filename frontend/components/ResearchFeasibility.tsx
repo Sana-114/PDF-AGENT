@@ -104,7 +104,7 @@ export default function ResearchFeasibility({ ids, library, onSelect, idea, setI
           </button>
         </div>
       </form>
-      <small>可先从{library.length > 100 ? "前 " : ""}{collection.length} 篇已解析论文中查找原句，或直接分析已选的 {ids.length} 篇。两步均在本地完成。</small>
+      <small>本地文献{library.length > 100 ? "前 " : " "}{collection.length} 篇 · 已选 {ids.length} 篇</small>
       {related && <section className="related-papers" aria-label="库内论文候选">
         {!related.length ? <p>未找到正文匹配。请换用方法名或英文术语，也可以直接分析已选文献。</p> : <>
           <header>
@@ -121,7 +121,7 @@ export default function ResearchFeasibility({ ids, library, onSelect, idea, setI
                   onChange={() => setPicks(selected ? picks.filter(x => x !== id) : [...picks, id])} />
                 {source.document_title}
               </label>
-              <small>{terms.join(" · ")}{contrast_topic && "　可对照 · " + contrast_topic}</small>
+              <small>{contrast_topic ? "可对照 · " + contrast_topic : terms.join(" · ")}</small>
               <blockquote>{source.quote}</blockquote>
               <button type="button" onClick={() => onOpenEvidence(source)}>查看原文第 {source.page_number} 页</button>
             </section>;
@@ -137,7 +137,7 @@ export default function ResearchFeasibility({ ids, library, onSelect, idea, setI
       {error && <p role="alert">{error}</p>}
       {result && <>
         <div role="status">
-          <p>检索词　{result.terms.join(" · ") || "没有提取到具体术语，请补充方法名"}</p>
+          {!result.terms.length && <p>请补充方法名或实验条件。</p>}
           {missing.length > 0 && <p>展示的正文线索未覆盖「{missing.join("、")}」，建议另查这些条件。</p>}
           {split && <p>检索词分散在不同原句中，尚不能确认论文做过这组联合实验。</p>}
           {result.skipped_versions.length > 0 && <p>已跳过 {result.skipped_versions.length} 份疑似重复版本。</p>}
@@ -148,12 +148,8 @@ export default function ResearchFeasibility({ ids, library, onSelect, idea, setI
               : "未找到相关原句。请尝试英文术语或补充论文，不能据此认定研究空白。"}</p>
           )}
         </div>
-        {result.preview.evidence_ids.length > 0 && (
-          <HypothesisCheck check={check} setCheck={setCheck} ids={ids} idea={idea.trim()} result={result}
-            onOpenEvidence={onOpenEvidence} />
-        )}
         {result.contrasts.map((contrast, i) => (
-          <article key={contrast.sides[0].source.evidence_id}>
+          <article className="research-contrast" key={contrast.sides[0].source.evidence_id}>
             <h3>{contrast.topic}</h3>
             <p>{contrast.explanation}</p>
             <div className="dispute-sides">
@@ -172,6 +168,10 @@ export default function ResearchFeasibility({ ids, library, onSelect, idea, setI
             )}
           </article>
         ))}
+        {result.preview.evidence_ids.length > 0 && (
+          <HypothesisCheck check={check} setCheck={setCheck} ids={ids} idea={idea.trim()} result={result}
+            onOpenEvidence={onOpenEvidence} />
+        )}
         <ResearchPlan idea={idea.trim()} ids={ids} result={result} check={check}
           library={library} onOpenEvidence={onOpenEvidence} />
         {result.matches.length > 0 && <details open={!plan}>

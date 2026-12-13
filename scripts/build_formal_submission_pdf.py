@@ -14,13 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     regular, bold, mono = register_fonts()
     styles = make_styles(regular, bold, mono)
-    styles["body"].fontSize = 10
-    styles["body"].leading = 16
-    source = ROOT / "docs/formal-submission-2026-12-04.md"
-    target = ROOT / "output/pdf/PaperPilot-formal-introduction-technical-2026-12-04.pdf"
+    styles["body"].fontSize = 11
+    styles["body"].leading = 18
+    source = ROOT / "docs/formal-submission-2026-12-13.md"
+    target = ROOT / "output/pdf/PaperPilot-formal-introduction-technical-2026-12-13.pdf"
     target.parent.mkdir(parents=True, exist_ok=True)
     story = []
-    for index, section in enumerate(source.read_text(encoding="utf-8").split("\n## ")[1:]):
+    sections = source.read_text(encoding="utf-8").split("\n## ")[1:]
+    for index, section in enumerate(sections):
         if index:
             story.append(PageBreak())
         title, body = section.split("\n", 1)
@@ -40,6 +41,8 @@ def main():
                       topMargin=24*mm, bottomMargin=22*mm).build(
                           story, onFirstPage=footer, onLaterPages=footer)
     pages = len(PdfReader(target).pages)
+    if pages != len(sections):
+        raise ValueError("A section overflowed its page")
     if pages > 30:
         raise ValueError("Technical document exceeds 30 pages")
     print(f"PDF: {target}; pages={pages}; bytes={target.stat().st_size}")

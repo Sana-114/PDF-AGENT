@@ -68,19 +68,18 @@ export default function HypothesisCheck({ ids, idea, result, onOpenEvidence, che
 
   return (
     <details className="hypothesis-check">
-      <summary>核查研究假设 · 寻找反例与已有成果</summary>
+      <summary>核查研究假设</summary>
       <form onSubmit={submit} aria-busy={busy}>
-        <label htmlFor="research-claim">用一句话写出可以被验证或推翻的判断</label>
+        <label htmlFor="research-claim">你想验证的判断</label>
         <textarea id="research-claim" rows={2} maxLength={400} value={claim} disabled={busy}
           placeholder="写清研究对象、实验条件和预期结果"
           onChange={event => { setCheck({ claim: event.target.value, report: null, busy: false }); setError(""); }} />
-        <small>核查只使用本次选题的摘录。更换研究主题时，请先重新分析选题。</small>
         <details>
           <summary>查看将发送的 {keys.length} 条原句</summary>
           <div className="dispute-sides">{keys.map(key => passage(key))}</div>
         </details>
         <div>
-          <small>点击后会把假设和上列原句发送给已配置的模型，最多两次请求，可能产生费用。</small>
+          <small>将发送假设和所列原句，最多请求两次，可能产生费用。</small>
           <button disabled={busy || !ready || claim.trim().length < 5}>
             {busy ? "正在核查…" : "用模型核查"}
           </button>
@@ -97,7 +96,7 @@ export default function HypothesisCheck({ ids, idea, result, onOpenEvidence, che
           )}
           {report.scope_excluded > 0 && <p>{report.scope_excluded} 条原句未写明假设中列出的全部限定条件，已排除。</p>}
           {report.withheld > 0 && <p>{report.withheld} 条候选判断未通过复核，已隐藏。</p>}
-          <small>这是对所列原句的模型判断。未发现反例无法证明假设成立，也无法证明首次提出。</small>
+          <small>模型只核对以上原句，不能据此认定首创。</small>
         </>}
       </div>
       {groups.map(([kind, title, note]) => {
