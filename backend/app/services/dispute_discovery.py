@@ -184,15 +184,12 @@ RESULT = re.compile(
 )
 
 
-def _collect(db: Session, doc: Document, semantic: bool):
+def body_chunks(db: Session, doc: Document) -> Iterator[tuple[DocumentChunk, list[str], str]]:
     rows = (
         select(DocumentChunk)
         .where(DocumentChunk.document_id == doc.id)
         .order_by(DocumentChunk.chunk_index)
     )
-    groups = defaultdict(dict)
-    highlights = []
-    scanned = 0
     for chunk in db.scalars(rows.execution_options(yield_per=64)):
         blocks = json.loads(chunk.block_ids_json)
         source_type = infer_source_type(chunk.section, blocks)
@@ -200,6 +197,14 @@ def _collect(db: Session, doc: Document, semantic: bool):
             r"^(?:[\d.]+\s*)?(?:references|bibliography|参考文献|脚注)\b", chunk.section or "", re.I
         ):
             continue
+        yield chunk, blocks, source_type
+
+
+def _collect(db: Session, doc: Document, semantic: bool):
+    groups = defaultdict(dict)
+    highlights = []
+    scanned = 0
+    for chunk, blocks, source_type in body_chunks(db, doc):
         scanned += 1
         sentences = SPLIT.split(chunk.text)
         for index, sentence in enumerate(sentences):
@@ -262,7 +267,7 @@ def _collect(db: Session, doc: Document, semantic: bool):
     return scanned, groups, [item[-1] for item in sorted(highlights, reverse=True)]
 
 
-def _same_work(a: Document, b: Document) -> bool:
+def same_work(a: Document, b: Document) -> bool:
     if a.duplicate_of_id == b.id or b.duplicate_of_id == a.id:
         return True
     if a.duplicate_of_id and a.duplicate_of_id == b.duplicate_of_id:
@@ -304,7 +309,7 @@ async def _semantic_pairs(documents, excerpts, existing):
             ):
                 continue
             left, right = (sources[key] for key in ids)
-            if left.document_id == right.document_id or _same_work(
+            if left.document_id == right.document_id or same_work(
                 papers[left.document_id], papers[right.document_id]
             ):
                 continue
@@ -379,7 +384,7 @@ def _local_scan(db: Session, documents: list[Document], semantic: bool):
     findings = []
     skipped = 0
     for a, b in combinations(documents, 2):
-        if _same_work(a, b):
+        if same_work(a, b):
             skipped += 1
             continue
         for topic in sorted(signals[a.id].keys() & signals[b.id].keys()):

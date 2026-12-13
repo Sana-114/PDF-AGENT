@@ -1647,3 +1647,15 @@ textarea:focus-visible {
 .dispute-sides strong { font-size: 15px; margin-top: 6px; }
 .dispute-sides blockquote { margin: 8px 0 14px; font: 16px/1.55 Georgia, serif; }
 .dispute-sides button { margin-top: auto; }
+
+.dispute-panel article > button + button { margin: 6px 0 0 8px; }
+.feasibility form > div { display: flex; gap: 10px; margin: 8px 0; }
+.feasibility form input { min-width: 0; flex: 1; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 4px; }
+.feasibility form button { background: var(--green-deep); color: white; }
+.feasibility form button:hover:enabled { color: var(--green-deep); }
+.feasibility details { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.feasibility summary { cursor: pointer; font-weight: 600; }
+.experiment-plan { margin: 22px 0; border-left: 3px solid var(--green-deep); padding-left: 16px; }
+.experiment-plan dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 15px; }
+.experiment-plan dt { color: var(--green-deep); font-weight: 600; }
+.experiment-plan dd { margin: 0; }

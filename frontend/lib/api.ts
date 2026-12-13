@@ -1296,6 +1296,33 @@ export async function scanDisputes(
   return response.json();
 }
 
+export interface FeasibilityReport {
+  terms: string[];
+  matches: { terms: string[]; source: EvidenceAnchor }[];
+  directions: {
+    status: "open" | "possibly_addressed" | "confirmed_addressed" | "evidence_addressed";
+    source: EvidenceAnchor;
+    progress: EvidenceAnchor[];
+  }[];
+  contrasts: DisputeReport["findings"];
+  citations: EvidenceAnchor[];
+  experiment: { comparison: string; controls: string; measurement: string } | null;
+  skipped_versions: string[];
+  missing_text: string[];
+}
+
+export async function assessIdea(
+  ids: string[], idea: string, signal: AbortSignal,
+): Promise<FeasibilityReport> {
+  const response = await assertResponse(await fetch(API_BASE_URL + "/agent/compare/feasibility", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_ids: ids, idea }),
+    signal,
+  }));
+  return response.json();
+}
+
 export interface MeasurementReview {
   groups: {value: string; excerpt: string; conditions: Record<string, string>; source: EvidenceAnchor; condition_sources: EvidenceAnchor[]}[][];
   supplemented: boolean[];

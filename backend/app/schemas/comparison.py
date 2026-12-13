@@ -67,6 +67,43 @@ class DisputeReport(BaseModel):
     truncated: bool
 
 
+class FeasibilityRequest(ComparisonScope):
+    idea: str = Field(min_length=2, max_length=400)
+
+    @field_validator("idea", mode="before")
+    @classmethod
+    def strip_idea(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class TopicMatch(BaseModel):
+    terms: list[str]
+    source: EvidenceAnchor
+
+
+class ResearchLead(BaseModel):
+    status: Literal["open", "possibly_addressed", "confirmed_addressed", "evidence_addressed"]
+    source: EvidenceAnchor
+    progress: list[EvidenceAnchor]
+
+
+class ExperimentPlan(BaseModel):
+    comparison: str
+    controls: str
+    measurement: str
+
+
+class FeasibilityReport(BaseModel):
+    terms: list[str]
+    matches: list[TopicMatch]
+    directions: list[ResearchLead]
+    contrasts: list[DisputeFinding]
+    citations: list[EvidenceAnchor]
+    experiment: ExperimentPlan | None
+    skipped_versions: list[str]
+    missing_text: list[str]
+
+
 class ComparisonPaperRead(BaseModel):
     document_id: str
     title: str

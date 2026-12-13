@@ -32,6 +32,8 @@ from app.schemas.comparison import (
     CrossPaperComparisonRequest,
     DisputeReport,
     DisputeRequest,
+    FeasibilityReport,
+    FeasibilityRequest,
 )
 from app.schemas.conversation import (
     ConversationAskRequest,
@@ -50,6 +52,7 @@ from app.services.conversations import (
 from app.services.dispute_discovery import discover_disputes
 from app.services.metric_review import ReviewRequest, ReviewResult, review
 from app.services.paper_comparison import PaperComparisonService
+from app.services.research_feasibility import assess_idea
 from app.services.retrieval import HybridRetriever
 
 router = APIRouter()
@@ -121,6 +124,13 @@ def _comparison_documents(request: ComparisonScope, db: Session) -> list[Documen
     order = {document_id: index for index, document_id in enumerate(request.document_ids)}
     documents.sort(key=lambda item: order[item.id])
     return documents
+
+
+@router.post("/compare/feasibility", response_model=FeasibilityReport)
+async def check_feasibility(
+    request: FeasibilityRequest, db: Annotated[Session, Depends(get_db)]
+) -> FeasibilityReport:
+    return await assess_idea(db, _comparison_documents(request, db), request.idea)
 
 
 @router.post("/compare/disputes", response_model=DisputeReport)

@@ -23,9 +23,11 @@ from app.models.document import Document
 from app.models.future_work import FutureWorkDecision
 from app.models.paper_source import PaperSource
 from app.schemas.agent import EvidenceAnchor
+from app.schemas.citation_graph import CitationGraphStatsRead
 from app.schemas.review import (
     FutureDirectionRead,
     ResearchReviewRead,
+    ReviewCitationRelationRead,
     ReviewEvidenceRead,
     ReviewPaperRead,
     SemanticReviewRead,
@@ -335,6 +337,17 @@ def _later_progress(
     )
 
 
+@dataclass
+class ReviewSources:
+    papers: list[ReviewPaperRead]
+    directions: list[FutureDirectionRead]
+    evidence: list[ReviewEvidenceRead]
+    future_work_evidence: list[ReviewEvidenceRead]
+    graph_stats: CitationGraphStatsRead
+    citation_relations: list[ReviewCitationRelationRead]
+    warnings: list[str]
+
+
 class EvidenceReviewService:
     def __init__(
         self,
@@ -345,13 +358,14 @@ class EvidenceReviewService:
         self.session = session
         self.provider = provider
 
-    async def generate(
+    def prepare(
         self,
         documents: Sequence[Document],
         *,
         match_threshold: float = 0.72,
         max_evidence: int = 30,
-    ) -> ResearchReviewRead:
+    ) -> ReviewSources:
+        """Collect local sources and checked progress before any generation."""
         graph = CitationGraphService().build(documents, match_threshold=match_threshold)
         graph_nodes = {item.document_id: item for item in graph.nodes}
         sources = {
@@ -590,6 +604,29 @@ class EvidenceReviewService:
             )
         )
 
+        return ReviewSources(
+            papers=papers,
+            directions=directions,
+            evidence=evidence,
+            future_work_evidence=future_work_evidence,
+            graph_stats=graph.stats,
+            citation_relations=citation_relations,
+            warnings=warnings,
+        )
+
+    async def generate(
+        self,
+        documents: Sequence[Document],
+        *,
+        match_threshold: float = 0.72,
+        max_evidence: int = 30,
+    ) -> ResearchReviewRead:
+        sources = self.prepare(
+            documents, match_threshold=match_threshold, max_evidence=max_evidence
+        )
+        warnings = sources.warnings
+        evidence = sources.evidence
+        citation_relations = sources.citation_relations
         provider = self.provider
         if provider is None:
             try:
@@ -687,11 +724,11 @@ class EvidenceReviewService:
             grounding_audit=grounding_audit,
             semantic_review=semantic_review,
             themes=published_review_themes(generated.claims, claims, grounding),
-            papers=papers,
-            future_directions=directions,
+            papers=sources.papers,
+            future_directions=sources.directions,
             evidence=evidence,
-            future_work_evidence=future_work_evidence,
-            graph_stats=graph.stats,
+            future_work_evidence=sources.future_work_evidence,
+            graph_stats=sources.graph_stats,
             citation_relations=citation_relations,
             provider=provider.name,
             model=provider.model,

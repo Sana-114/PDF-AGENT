@@ -9,6 +9,7 @@ import {
   DocumentRecord,
   EvidenceAnchor,
 } from "../lib/api";
+import ResearchFeasibility from "./ResearchFeasibility";
 import DisputePanel from "./DisputePanel";
 import EvidenceTrace from "./EvidenceTrace";
 import { readableRequestError } from "../lib/requestError";
@@ -45,7 +46,8 @@ export default function PaperComparisonWorkbench({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [question, setQuestion] = useState(SUGGESTIONS[0]);
   const [result, setResult] = useState<CrossPaperComparisonResponse | null>(null);
-  const [discovery, setDiscovery] = useState(false);
+  const [mode, setMode] = useState<"question" | "dispute" | "idea">("question");
+  const [idea, setIdea] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -141,17 +143,26 @@ export default function PaperComparisonWorkbench({
 
       <section className="comparison-main">
         <nav className="comparison-modes" aria-label="对比方式">
-          <button type="button" aria-pressed={!discovery} onClick={() => setDiscovery(false)}>问题对比</button>
-          <button type="button" aria-pressed={discovery} disabled={running}
-            onClick={() => setDiscovery(true)}>查找分歧</button>
+          <button type="button" aria-pressed={mode === "question"} onClick={() => setMode("question")}>问题对比</button>
+          <button type="button" aria-pressed={mode === "dispute"} disabled={running}
+            onClick={() => setMode("dispute")}>查找分歧</button>
+          <button type="button" aria-pressed={mode === "idea"} disabled={running}
+            onClick={() => setMode("idea")}>选题分析</button>
         </nav>
-        {discovery ? (
+        {mode === "idea" ? (
+          <ResearchFeasibility key={JSON.stringify(selectedIds)} ids={selectedIds}
+            idea={idea} setIdea={setIdea} onOpenEvidence={onOpenEvidence} />
+        ) : mode === "dispute" ? (
           <DisputePanel key={JSON.stringify(selectedIds)} ids={selectedIds}
             onOpenEvidence={onOpenEvidence}
+            onExplore={(topic) => {
+              setIdea(topic);
+              setMode("idea");
+            }}
             onFollowUp={(ids, prompt) => {
               setSelectedIds(ids);
               editQuestion(prompt);
-              setDiscovery(false);
+              setMode("question");
             }} />
         ) : <>
         <form onSubmit={submit}>

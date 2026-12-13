@@ -9,10 +9,11 @@ const kinds = { direction: "结果方向相反，待核实", conditions: "比较
 interface Props {
   ids: string[];
   onOpenEvidence: (source: EvidenceAnchor) => void;
+  onExplore: (topic: string) => void;
   onFollowUp: (ids: string[], prompt: string) => void;
 }
 
-export default function DisputePanel({ ids, onOpenEvidence, onFollowUp }: Props) {
+export default function DisputePanel({ ids, onOpenEvidence, onFollowUp, onExplore }: Props) {
   const [report, setReport] = useState<DisputeReport | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,6 +85,7 @@ export default function DisputePanel({ ids, onOpenEvidence, onFollowUp }: Props)
             row.sides.map(side => side.source.document_id),
             `围绕“${row.topic}”，两篇论文各自采用了什么方法和评价条件？原文能否支持相反的结论？请分别给出依据。`,
           )}>带入这两篇继续提问</button>
+          <button type="button" onClick={() => onExplore(row.topic)}>带入选题分析</button>
         </article>
       ))}
     </section>
