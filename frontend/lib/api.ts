@@ -1269,6 +1269,33 @@ export async function comparePapers(
   return response.json();
 }
 
+export interface DisputeReport {
+  filtered_count: number;
+  scanned_chunks: Record<string, number>;
+  skipped_pairs: number;
+  truncated: boolean;
+  semantic_status: "off" | "unavailable" | "insufficient" | "checked";
+  findings: Array<{
+    topic: string;
+    kind: "direction" | "conditions" | "method";
+    origin: "local" | "semantic";
+    explanation: string;
+    sides: Array<{ position: string; source: EvidenceAnchor }>;
+  }>;
+}
+
+export async function scanDisputes(
+  ids: string[], semantic = false, signal?: AbortSignal,
+): Promise<DisputeReport> {
+  const response = await assertResponse(await fetch(API_BASE_URL + "/agent/compare/disputes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_ids: ids, semantic }),
+    signal,
+  }));
+  return response.json();
+}
+
 export interface MeasurementReview {
   groups: {value: string; excerpt: string; conditions: Record<string, string>; source: EvidenceAnchor; condition_sources: EvidenceAnchor[]}[][];
   supplemented: boolean[];

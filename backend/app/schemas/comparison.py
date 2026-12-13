@@ -13,9 +13,23 @@ ComparisonRelation = Literal[
 ]
 
 
-class CrossPaperComparisonRequest(BaseModel):
-    question: str = Field(min_length=2, max_length=4000)
+class ComparisonScope(BaseModel):
     document_ids: list[str] = Field(min_length=2, max_length=6)
+
+    @field_validator("document_ids")
+    @classmethod
+    def deduplicate_document_ids(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(item.strip() for item in value if item.strip()))
+
+    @model_validator(mode="after")
+    def require_two_distinct_documents(self) -> "ComparisonScope":
+        if len(self.document_ids) < 2:
+            raise ValueError("跨论文对比至少需要两篇不同文献。")
+        return self
+
+
+class CrossPaperComparisonRequest(ComparisonScope):
+    question: str = Field(min_length=2, max_length=4000)
     evidence_per_document: int = Field(default=5, ge=1, le=6)
 
     @field_validator("question")
@@ -26,16 +40,31 @@ class CrossPaperComparisonRequest(BaseModel):
             raise ValueError("对比问题不能为空。")
         return cleaned
 
-    @field_validator("document_ids")
-    @classmethod
-    def deduplicate_document_ids(cls, value: list[str]) -> list[str]:
-        return list(dict.fromkeys(item.strip() for item in value if item.strip()))
 
-    @model_validator(mode="after")
-    def require_two_distinct_documents(self) -> "CrossPaperComparisonRequest":
-        if len(self.document_ids) < 2:
-            raise ValueError("跨论文对比至少需要两篇不同文献。")
-        return self
+class DisputeRequest(ComparisonScope):
+    semantic: bool = False
+
+
+class DisputeSide(BaseModel):
+    position: str
+    source: EvidenceAnchor
+
+
+class DisputeFinding(BaseModel):
+    origin: Literal["local", "semantic"] = "local"
+    topic: str
+    kind: Literal["direction", "conditions", "method"]
+    explanation: str
+    sides: tuple[DisputeSide, DisputeSide]
+
+
+class DisputeReport(BaseModel):
+    filtered_count: int = Field(default=0, ge=0)
+    semantic_status: Literal["off", "unavailable", "insufficient", "checked"] = "off"
+    findings: list[DisputeFinding]
+    scanned_chunks: dict[str, int]
+    skipped_pairs: int
+    truncated: bool
 
 
 class ComparisonPaperRead(BaseModel):

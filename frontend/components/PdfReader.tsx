@@ -342,10 +342,11 @@ export default function PdfReader({
   }, [documentId]);
 
   useEffect(() => {
-    if (activePageTarget?.kind === "people" && highlightRect) {
+    const evidenceReady = activePageTarget?.kind === "evidence" && paintedPage === pageNumber;
+    if ((activePageTarget?.kind === "people" || evidenceReady) && highlightRect) {
       highlightRef.current?.scrollIntoView({ block: "center", inline: "nearest" });
     }
-  }, [activePageTarget, highlightRect]);
+  }, [activePageTarget, highlightRect, paintedPage, pageNumber]);
 
   useEffect(() => {
     let active = true;

@@ -26,7 +26,13 @@ from app.schemas.agent import (
     TranslateRequest,
     TranslateResponse,
 )
-from app.schemas.comparison import CrossPaperComparisonRead, CrossPaperComparisonRequest
+from app.schemas.comparison import (
+    ComparisonScope,
+    CrossPaperComparisonRead,
+    CrossPaperComparisonRequest,
+    DisputeReport,
+    DisputeRequest,
+)
 from app.schemas.conversation import (
     ConversationAskRequest,
     ConversationCreate,
@@ -41,6 +47,7 @@ from app.services.conversations import (
     ConversationService,
     ConversationValidationError,
 )
+from app.services.dispute_discovery import discover_disputes
 from app.services.metric_review import ReviewRequest, ReviewResult, review
 from app.services.paper_comparison import PaperComparisonService
 from app.services.retrieval import HybridRetriever
@@ -95,11 +102,7 @@ async def ask_agent(
     return await agent.ask(request)
 
 
-@router.post("/compare", response_model=CrossPaperComparisonRead)
-async def compare_documents(
-    request: CrossPaperComparisonRequest,
-    db: Annotated[Session, Depends(get_db)],
-) -> CrossPaperComparisonRead:
+def _comparison_documents(request: ComparisonScope, db: Session) -> list[Document]:
     documents = list(
         db.scalars(
             select(Document).where(
@@ -117,6 +120,23 @@ async def compare_documents(
         )
     order = {document_id: index for index, document_id in enumerate(request.document_ids)}
     documents.sort(key=lambda item: order[item.id])
+    return documents
+
+
+@router.post("/compare/disputes", response_model=DisputeReport)
+async def scan_disputes(
+    request: DisputeRequest, db: Annotated[Session, Depends(get_db)]
+) -> DisputeReport:
+    documents = _comparison_documents(request, db)
+    return await discover_disputes(db, documents, semantic=request.semantic)
+
+
+@router.post("/compare", response_model=CrossPaperComparisonRead)
+async def compare_documents(
+    request: CrossPaperComparisonRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> CrossPaperComparisonRead:
+    documents = _comparison_documents(request, db)
     checked = automatic_comparison(db, request.question, request.document_ids, documents=documents)
     if checked is not None:
         return checked

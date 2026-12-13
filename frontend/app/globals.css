@@ -1625,3 +1625,25 @@ textarea:focus-visible {
 .evidence-trace li p { margin: 4px 0 0; color: #434b50; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .evidence-trace li button { margin: 8px 8px 0 0; font-size: 13px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--green-deep); }
 .evidence-trace li button:hover { background: var(--lime); }
+
+.comparison-modes { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.comparison-modes button { border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); padding: 4px 0 10px; font-size: 15px; }
+.comparison-modes button[aria-pressed="true"] { color: var(--green-deep); border-color: currentColor; font-weight: 700; }
+.dispute-panel { container-type: inline-size; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.dispute-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 6px; }
+.dispute-panel header button { margin-left: auto; }
+.dispute-panel small, .dispute-panel header span { font-size: 13px; color: var(--muted); }
+.dispute-panel article { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
+.dispute-panel h3 { margin: 4px 0; font-size: 18px; }
+.dispute-panel p { margin: 6px 0; }
+.dispute-panel button { padding: 6px 11px; background: var(--card); font-size: 14px; border: 1px solid var(--line); border-radius: 4px; color: var(--green-deep); }
+.dispute-panel button:hover:enabled { background: var(--lime); }
+.dispute-panel button:disabled { opacity: .55; }
+.dispute-sides { display: grid; gap: 12px; margin: 12px 0; }
+@container (min-width: 42rem) {
+  .dispute-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.dispute-sides section { display: flex; flex-direction: column; align-items: start; padding: 14px; background: var(--paper); min-width: 0; }
+.dispute-sides strong { font-size: 15px; margin-top: 6px; }
+.dispute-sides blockquote { margin: 8px 0 14px; font: 16px/1.55 Georgia, serif; }
+.dispute-sides button { margin-top: auto; }

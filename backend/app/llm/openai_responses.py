@@ -144,6 +144,11 @@ class OpenAIResponsesProvider:
 
         return await assess_future_work(self, source, progress)
 
+    async def propose_disputes(self, passages):
+        from app.llm.disputes import propose_disputes
+
+        return await propose_disputes(self, passages)
+
     async def review_claims(self, claims, evidence) -> list[dict]:
         from app.llm.claim_review import review_claims
 

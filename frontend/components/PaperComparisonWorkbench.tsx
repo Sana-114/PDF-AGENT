@@ -9,6 +9,7 @@ import {
   DocumentRecord,
   EvidenceAnchor,
 } from "../lib/api";
+import DisputePanel from "./DisputePanel";
 import EvidenceTrace from "./EvidenceTrace";
 import { readableRequestError } from "../lib/requestError";
 import MeasurementReviewPanel from "./MeasurementReviewPanel";
@@ -44,6 +45,7 @@ export default function PaperComparisonWorkbench({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [question, setQuestion] = useState(SUGGESTIONS[0]);
   const [result, setResult] = useState<CrossPaperComparisonResponse | null>(null);
+  const [discovery, setDiscovery] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +53,7 @@ export default function PaperComparisonWorkbench({
     const readyIds = new Set(readyDocuments.map((item) => item.id));
     setSelectedIds((current) => {
       const retained = current.filter((id) => readyIds.has(id));
-      if (retained.length > 0) return retained;
+      if (retained.length > 0) return retained.length === current.length ? current : retained;
       return readyDocuments.slice(0, 2).map((item) => item.id);
     });
   }, [readyDocuments]);
@@ -138,6 +140,20 @@ export default function PaperComparisonWorkbench({
       </aside>
 
       <section className="comparison-main">
+        <nav className="comparison-modes" aria-label="对比方式">
+          <button type="button" aria-pressed={!discovery} onClick={() => setDiscovery(false)}>问题对比</button>
+          <button type="button" aria-pressed={discovery} disabled={running}
+            onClick={() => setDiscovery(true)}>查找分歧</button>
+        </nav>
+        {discovery ? (
+          <DisputePanel key={JSON.stringify(selectedIds)} ids={selectedIds}
+            onOpenEvidence={onOpenEvidence}
+            onFollowUp={(ids, prompt) => {
+              setSelectedIds(ids);
+              editQuestion(prompt);
+              setDiscovery(false);
+            }} />
+        ) : <>
         <form onSubmit={submit}>
           <label htmlFor="comparison-question">对比维度或问题</label>
           <textarea
@@ -367,6 +383,7 @@ export default function PaperComparisonWorkbench({
             <EvidenceTrace result={result} onOpenEvidence={onOpenEvidence} />
           </div>
         )}
+        </>}
       </section>
     </div>
   );
