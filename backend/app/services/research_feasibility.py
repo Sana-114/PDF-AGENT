@@ -14,6 +14,7 @@ from app.schemas.comparison import (
     DisputeFinding,
     ExperimentPlan,
     FeasibilityReport,
+    RelatedPaper,
     ResearchLead,
     TopicMatch,
 )
@@ -24,6 +25,7 @@ from app.services.dispute_discovery import (
     SPLIT,
     body_chunks,
     discover_disputes,
+    local_scan,
     same_work,
 )
 from app.services.evidence_review import EvidenceReviewService
@@ -129,6 +131,66 @@ def _prior_work(db, doc, terms, number):
     return best
 
 
+def _relevant_contrasts(terms: dict, findings: list[DisputeFinding]) -> list[DisputeFinding]:
+    contrasts = []
+    for row in findings:
+        topic = _hits(terms, row.topic)
+        if not set(topic) - WEAK:
+            continue
+        # Only the subject and the explicitly manipulated variable qualify.
+        # A fixed control ("quantization" in the projection protocol) is
+        # neither the user's intervention nor evidence of a new experiment.
+        covered = set(topic)
+        if row.topic == LAYER:
+            covered.add("预热")
+        if set(terms) <= covered:
+            contrasts.append(row)
+    contrasts.sort(key=lambda row: -len(_hits(terms, row.topic)))
+    return contrasts
+
+
+def related_papers(db: Session, documents: list[Document], idea: str) -> list[RelatedPaper]:
+    """Rank only indexed body matches. A title alone cannot qualify a paper."""
+    terms = _concepts(idea)
+    if not terms:
+        return []
+    ranked = []
+    for i, doc in enumerate(documents, 1):
+        match = _prior_work(db, doc, terms, i)
+        if match:
+            rank = (
+                len(match.terms),
+                len(_hits(terms, doc.title or "")),
+                bool(REPORT.search(match.source.quote)),
+            )
+            ranked.append((rank, doc, match))
+    # Prefer a newer arXiv version among matches for the same work, then
+    # order the distinct works by the strength of the retained passages.
+    chosen = []
+    for row in sorted(ranked, key=lambda r: r[1].arxiv_version or 0, reverse=True):
+        if not any(same_work(row[1], other[1]) for other in chosen):
+            chosen.append(row)
+    chosen.sort(key=lambda r: r[0], reverse=True)
+    # Rank both sides together so a key comparator cannot fall outside the
+    # six-document selection simply because it uses fewer query terms.
+    paired = {}
+    if len(chosen) >= 2 and set(terms) - WEAK:
+        _, _, findings, _ = local_scan(
+            db, [doc for _, doc, _ in chosen], relevant=lambda text: bool(_hits(terms, text))
+        )
+        for row in _relevant_contrasts(terms, findings):
+            for side in row.sides:
+                paired.setdefault(side.source.document_id, row.topic)
+
+    by_id = {doc.id: match for _, doc, match in chosen}
+    return [
+        RelatedPaper(
+            terms=by_id[key].terms, source=by_id[key].source, contrast_topic=paired.get(key)
+        )
+        for key in dict.fromkeys([*paired, *by_id])
+    ]
+
+
 # Proposed controls and metrics are authored protocols, never paper findings.
 PROTOCOLS = {
     PROJECTIONS: ExperimentPlan(
@@ -212,20 +274,7 @@ async def assess_idea(db: Session, documents: list[Document], idea: str) -> Feas
             docs.append(doc)
     matches, leads, citations = await run_in_threadpool(_sources, db, docs, terms)
     scan = await discover_disputes(db, docs)
-    contrasts = []
-    for row in scan.findings:
-        topic = _hits(terms, row.topic)
-        if not set(topic) - WEAK:
-            continue
-        # Only the subject and the explicitly manipulated variable qualify.
-        # A fixed control ("quantization" in the projection protocol) is
-        # neither the user's intervention nor evidence of a new experiment.
-        covered = set(topic)
-        if row.topic == LAYER:
-            covered.add("预热")
-        if set(terms) <= covered:
-            contrasts.append(row)
-    contrasts.sort(key=lambda row: -len(_hits(terms, row.topic)))
+    contrasts = _relevant_contrasts(terms, scan.findings)
     # A partial match may warrant reading, but must not trigger a protocol
     # about an unrelated intervention just because a method name coincides.
     experiment = _protocol(contrasts[0]) if contrasts else None

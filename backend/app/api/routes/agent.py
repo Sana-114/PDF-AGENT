@@ -36,6 +36,8 @@ from app.schemas.comparison import (
     FeasibilityRequest,
     HypothesisReport,
     HypothesisRequest,
+    RelatedPaper,
+    RelatedPaperRequest,
 )
 from app.schemas.conversation import (
     ConversationAskRequest,
@@ -55,7 +57,7 @@ from app.services.dispute_discovery import discover_disputes
 from app.services.hypothesis import check_hypothesis, hypothesis_sources
 from app.services.metric_review import ReviewRequest, ReviewResult, review
 from app.services.paper_comparison import PaperComparisonService
-from app.services.research_feasibility import assess_idea
+from app.services.research_feasibility import assess_idea, related_papers
 from app.services.retrieval import HybridRetriever
 
 router = APIRouter()
@@ -127,6 +129,13 @@ def _comparison_documents(request: ComparisonScope, db: Session) -> list[Documen
     order = {document_id: index for index, document_id in enumerate(request.document_ids)}
     documents.sort(key=lambda item: order[item.id])
     return documents
+
+
+@router.post("/compare/related", response_model=list[RelatedPaper])
+def find_related_papers(
+    request: RelatedPaperRequest, db: Annotated[Session, Depends(get_db)]
+) -> list[RelatedPaper]:
+    return related_papers(db, _comparison_documents(request, db), request.idea)
 
 
 @router.post("/compare/feasibility", response_model=FeasibilityReport)

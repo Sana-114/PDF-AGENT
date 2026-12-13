@@ -150,7 +150,17 @@ export default function PaperComparisonWorkbench({
             onClick={() => setMode("idea")}>选题分析</button>
         </nav>
         {mode === "idea" ? (
-          <ResearchFeasibility key={JSON.stringify(selectedIds)} ids={selectedIds}
+          <ResearchFeasibility
+            key={JSON.stringify(selectedIds.map(id => {
+              const doc = readyDocuments.find(d => d.id === id);
+              return [id, doc?.sha256, doc?.updated_at];
+            }))}
+            ids={selectedIds} library={readyDocuments}
+            onSelect={ids => {
+              setSelectedIds(ids);
+              setResult(null);
+              setError(null);
+            }}
             idea={idea} setIdea={setIdea} onOpenEvidence={onOpenEvidence} />
         ) : mode === "dispute" ? (
           <DisputePanel key={JSON.stringify(selectedIds)} ids={selectedIds}

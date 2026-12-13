@@ -59,6 +59,7 @@ def analyze(tmp_path, monkeypatch):
                     "With LoRA on query and value projections "
                     "we cannot match full fine-tuning performance.",
                 ),
+                ("partial", "We use LoRA for dialogue prediction."),
                 ("up", "Dropout improves accuracy on WikiSQL."),
                 ("down", "Dropout reduces accuracy on WikiSQL."),
             ],
@@ -74,6 +75,7 @@ def analyze(tmp_path, monkeypatch):
                     sha256=key,
                     size_bytes=1,
                     status="ready",
+                    arxiv_version={"left": 7, "copy": 1}.get(key),
                     arxiv_id={"left": "1706.03762v7", "copy": "1706.03762v1"}.get(key),
                 )
             )
@@ -114,6 +116,7 @@ def analyze(tmp_path, monkeypatch):
         def post(idea, ids=("left", "right")):
             return client.post("/compare/feasibility", json={"idea": idea, "document_ids": ids})
 
+        post.related = lambda **payload: client.post("/compare/related", json=payload)
         post.check = lambda **payload: client.post("/compare/hypothesis", json=payload)
         yield post
     engine.dispose()
@@ -339,3 +342,34 @@ def test_named_scope_requires_whole_token():
     assert names == {"WikiSQL", "MultiNLI"}
     assert hypothesis._covers_scope(names, "WikiSQL and MultiNLI.")
     assert not hypothesis._covers_scope(names, "WikiSQL and MultiNLI-v2.")
+
+
+def test_related_search_uses_body_scope_and_keeps_newest_matching_version(analyze):
+    ids = ["refs", "plan", "copy", "right", "other", "left", "up", "down"]
+    rows = analyze.related(idea="LayerNorm", document_ids=ids).json()
+    assert {row["source"]["document_id"] for row in rows} == {"left", "right"}
+    assert {row["source"]["quote"] for row in rows} == {LEFT, RIGHT}
+    assert all(row["terms"] == ["LayerNorm"] for row in rows)
+    assert all(row["contrast_topic"] for row in rows)
+    assert analyze.related(idea="LayerNorm", document_ids=["other", "refs"]).json() == []
+    assert analyze.related(idea="  ", document_ids=ids).status_code == 422
+    assert analyze.related(idea="LayerNorm", document_ids=["left", "unknown"]).status_code == 409
+    assert analyze("LayerNorm", ids).status_code == 422
+
+
+def test_related_rank_prefers_joint_mentions(analyze):
+    rows = analyze.related(
+        idea="LoRA 投影", document_ids=["partial", "other", "lora", "qlora"]
+    ).json()
+    assert [m["source"]["document_id"] for m in rows] == ["lora", "qlora", "partial"]
+    assert analyze.related(idea="量子纠缠", document_ids=["left", "right"]).json() == []
+
+
+def test_related_pair_stays_together_above_unpaired_mentions(analyze):
+    ids = ["partial", "lora", "qlora"]
+    rows = analyze.related(idea="LoRA", document_ids=ids).json()
+    assert [m["source"]["document_id"] for m in rows] == ["lora", "qlora", "partial"]
+    assert rows[0]["contrast_topic"] and rows[0]["contrast_topic"] == rows[1]["contrast_topic"]
+    assert rows[-1]["contrast_topic"] is None
+    conditioned = analyze.related(idea="LoRA 量化", document_ids=ids).json()
+    assert not any(row["contrast_topic"] for row in conditioned)

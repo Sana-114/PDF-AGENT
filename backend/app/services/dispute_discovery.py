@@ -5,7 +5,7 @@ import json
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import combinations, product
 
@@ -200,7 +200,9 @@ def body_chunks(db: Session, doc: Document) -> Iterator[tuple[DocumentChunk, lis
         yield chunk, blocks, source_type
 
 
-def _collect(db: Session, doc: Document, semantic: bool):
+def _collect(
+    db: Session, doc: Document, semantic: bool, relevant: Callable[[str], bool] | None = None
+):
     groups = defaultdict(dict)
     highlights = []
     scanned = 0
@@ -210,6 +212,8 @@ def _collect(db: Session, doc: Document, semantic: bool):
         for index, sentence in enumerate(sentences):
             quote = sentence.strip()
             if not 6 <= len(quote) <= 700:
+                continue
+            if relevant and not relevant(quote):
                 continue
             matches = list(_signals(quote))
             # Keep the highest-scoring sentences per paper, without loading
@@ -375,11 +379,16 @@ async def _semantic_pairs(documents, excerpts, existing):
         return "unavailable", [], 0
 
 
-def _local_scan(db: Session, documents: list[Document], semantic: bool):
+def local_scan(
+    db: Session,
+    documents: list[Document],
+    semantic: bool = False,
+    relevant: Callable[[str], bool] | None = None,
+):
     counts, signals = {}, {}
     excerpts = []
     for doc in documents:
-        counts[doc.id], signals[doc.id], sentences = _collect(db, doc, semantic)
+        counts[doc.id], signals[doc.id], sentences = _collect(db, doc, semantic, relevant)
         excerpts.extend(sentences)
     findings = []
     skipped = 0
@@ -414,7 +423,7 @@ async def discover_disputes(
     db: Session, documents: list[Document], *, semantic: bool = False
 ) -> DisputeReport:
     counts, skipped, findings, excerpts = await run_in_threadpool(
-        _local_scan, db, documents, semantic
+        local_scan, db, documents, semantic
     )
     status = "off"
     filtered = 0

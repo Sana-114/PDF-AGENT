@@ -1669,3 +1669,27 @@ textarea:focus-visible {
 .hypothesis-check > section { margin-top: 16px; }
 .hypothesis-check .dispute-sides p { margin-bottom: 12px; font-size: 15px; }
 .hypothesis-check .dispute-sides section:only-child { grid-column: 1 / -1; }
+
+.feasibility .idea-query .lookup { color: var(--green-deep); background: var(--card); }
+.related-papers { margin: 16px 0; }
+.related-list { max-height: 24rem; overflow-y: auto; margin-bottom: 12px; }
+.related-list section { padding: 12px 10px; border-top: 1px solid var(--line); }
+.related-list label { display: block; font-size: 15px; font-weight: 600; cursor: pointer; }
+.related-list input { margin-right: 8px; accent-color: var(--green-deep); }
+.related-list blockquote, .plan-source blockquote { margin: 6px 0 10px; font: 16px/1.55 Georgia, serif; }
+.research-plan > summary { color: var(--green-deep); font-size: 16px; }
+.protocol-fields { display: grid; gap: 12px; margin: 14px 0; }
+.protocol-fields label { display: grid; gap: 4px; }
+.protocol-fields textarea { font-size: 15px; border-radius: 4px; }
+.research-plan header { margin-top: 20px; }
+.research-plan header button { color: white; background: var(--green-deep); }
+.research-plan header button:hover:enabled { color: var(--green-deep); }
+.plan-preview { padding: 18px; border: 1px solid var(--line); font-size: 15px; }
+.plan-preview h4 { margin: 18px 0 6px; }
+.plan-preview button { padding: 0 2px; border: 0; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+.plan-source { border-top: 1px solid var(--line); padding-top: 12px; }
+@container (max-width: 36rem) {
+  .idea-query > div { flex-wrap: wrap; }
+  .idea-query input { flex-basis: 100%; }
+  .plan-preview { padding: 10px; }
+}

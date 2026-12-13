@@ -1312,6 +1312,24 @@ export interface FeasibilityReport {
   missing_text: string[];
 }
 
+export interface RelatedPaper {
+  terms: string[];
+  source: EvidenceAnchor;
+  contrast_topic: string | null;
+}
+
+export async function findRelatedPapers(
+  ids: string[], idea: string, signal: AbortSignal,
+): Promise<RelatedPaper[]> {
+  const response = await assertResponse(await fetch(API_BASE_URL + "/agent/compare/related", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_ids: ids, idea }),
+    signal,
+  }));
+  return response.json();
+}
+
 export async function assessIdea(
   ids: string[], idea: string, signal: AbortSignal,
 ): Promise<FeasibilityReport> {

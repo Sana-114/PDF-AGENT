@@ -1,10 +1,13 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { checkHypothesis, EvidenceAnchor, FeasibilityReport, HypothesisReport } from "../lib/api";
+import { checkHypothesis, EvidenceAnchor, FeasibilityReport } from "../lib/api";
 import { readableRequestError } from "../lib/requestError";
+import type { ClaimState } from "../lib/researchPlan";
 
 interface Props {
+  check: ClaimState;
+  setCheck: (next: ClaimState) => void;
   ids: string[];
   idea: string;
   result: FeasibilityReport;
@@ -17,10 +20,8 @@ const groups = [
   ["different_conditions", "比较条件不同", "先统一评价指标、基线和任务，再比较结果。"],
 ] as const;
 
-export default function HypothesisCheck({ ids, idea, result, onOpenEvidence }: Props) {
-  const [claim, setClaim] = useState("");
-  const [report, setReport] = useState<HypothesisReport | null>(null);
-  const [busy, setBusy] = useState(false);
+export default function HypothesisCheck({ ids, idea, result, onOpenEvidence, check, setCheck }: Props) {
+  const { claim, report, busy } = check;
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -37,16 +38,16 @@ export default function HypothesisCheck({ ids, idea, result, onOpenEvidence }: P
     if (busy || !ready || claim.trim().length < 5) return;
     const controller = new AbortController();
     active.current = controller;
-    setBusy(true);
-    setReport(null);
+    setCheck({ claim, report: null, busy: true });
     setError("");
     try {
       const response = await checkHypothesis(ids, idea, claim.trim(), digest, controller.signal);
-      if (!controller.signal.aborted) setReport(response);
+      if (!controller.signal.aborted) setCheck({ claim, report: response, busy: false });
     } catch (err) {
-      if (!controller.signal.aborted) setError(readableRequestError(err, "假设核查未完成"));
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (!controller.signal.aborted) {
+        setError(readableRequestError(err, "假设核查未完成"));
+        setCheck({ claim, report: null, busy: false });
+      }
     }
   }
 
@@ -72,7 +73,7 @@ export default function HypothesisCheck({ ids, idea, result, onOpenEvidence }: P
         <label htmlFor="research-claim">用一句话写出可以被验证或推翻的判断</label>
         <textarea id="research-claim" rows={2} maxLength={400} value={claim} disabled={busy}
           placeholder="写清研究对象、实验条件和预期结果"
-          onChange={event => { setClaim(event.target.value); setReport(null); setError(""); }} />
+          onChange={event => { setCheck({ claim: event.target.value, report: null, busy: false }); setError(""); }} />
         <small>核查只使用本次选题的摘录。更换研究主题时，请先重新分析选题。</small>
         <details>
           <summary>查看将发送的 {keys.length} 条原句</summary>

@@ -76,9 +76,17 @@ class FeasibilityRequest(ComparisonScope):
         return value.strip() if isinstance(value, str) else value
 
 
+class RelatedPaperRequest(FeasibilityRequest):
+    document_ids: list[str] = Field(min_length=2, max_length=100)
+
+
 class TopicMatch(BaseModel):
     terms: list[str]
     source: EvidenceAnchor
+
+
+class RelatedPaper(TopicMatch):
+    contrast_topic: str | None = None
 
 
 class ResearchLead(BaseModel):
